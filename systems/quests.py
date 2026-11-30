@@ -36,6 +36,12 @@ CHAINS = [
         ("build", "bookshelf", 2, {"feather": 6}, "藏书：建 2 个书架"),
         ("build", "fountain", 1, {"iron": 10}, "盛景：建 1 座喷泉（需研究石工）"),
     ]),
+    ("荒野猎手", 3, [
+        ("have", "leather", 10, {"wood": 15}, "皮草：囤积 10 张皮革"),
+        ("build", "trophy", 1, {"leather": 4}, "战利品：挂 1 个兽皮挂饰"),
+        ("build", "painting", 2, {"wool": 6}, "雅趣：挂 2 幅挂画（需研究纺织）"),
+        ("kill_animal", None, 20, {"rifle": 1}, "猎场之王：累计猎杀 20 只动物"),
+    ]),
     ("守卫者", 4, [
         ("kill_enemy", None, 3, {"iron": 6}, "迎击：击退 3 个入侵者"),
         ("kill_enemy", None, 8, {"rifle": 1}, "防线：再击退 8 个入侵者"),
@@ -59,7 +65,8 @@ _POOL = [
 ]
 _NAMES = {"wood": "木头", "stone": "石头", "meat": "生肉", "food": "浆果", "iron": "铁", "leather": "皮革",
           "meal_simple": "简单食物", "iron_ore": "粗铁", "bed": "床", "floor": "地板", "flower_pot": "花盆",
-          "bookshelf": "书架", "fountain": "喷泉"}
+          "bookshelf": "书架", "fountain": "喷泉", "table": "桌子", "painting": "挂画",
+          "lantern": "灯笼", "trophy": "兽皮挂饰"}
 
 
 def _name(k):

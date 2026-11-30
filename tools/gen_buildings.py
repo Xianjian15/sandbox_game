@@ -337,6 +337,52 @@ def bookshelf():
     return finish(img)
 
 
+def table():
+    img, p = new(T, T)
+    shadow(img, (3, 6, 30, 31), 1.2, 80)
+    p.rect(3, 6, 29, 27, fill=(156, 110, 68), outline=(88, 56, 30), width=1.1)
+    for y in (11, 16, 21):
+        p.line([(4, y), (28, y)], (126, 86, 50), 0.6)
+    p.rect(3, 6, 29, 8.5, fill=(176, 128, 82))
+    for x, y in ((5, 25), (27, 25), (5, 8), (27, 8)):
+        p.circ(x, y, 1.3, fill=(80, 52, 30))
+    return finish(img)
+
+
+def painting():
+    img, p = new(T, T)
+    p.rect(3, 4, 29, 28, fill=(126, 84, 46), outline=(70, 44, 24), width=1.2)
+    p.rect(6, 7, 26, 25, fill=(120, 184, 226))
+    p.rect(6, 17, 26, 25, fill=(104, 168, 88))
+    p.poly([(6, 17), (13, 11), (19, 17)], fill=(138, 140, 150)); p.poly([(14, 17), (21, 9), (26, 17)], fill=(118, 120, 132))
+    p.circ(22, 11, 2.6, fill=(252, 224, 92)); p.circ(10, 21, 1.2, fill=(240, 120, 120)); p.circ(14, 22, 1.2, fill=(250, 230, 120))
+    p.rect(6, 7, 26, 25, outline=(70, 44, 24), width=0.6)
+    return finish(img)
+
+
+def lantern():
+    img, p = new(T, T)
+    glow(img, 16, 16, 10, (255, 190, 80), 90)
+    p.rect(14.5, 2, 17.5, 6, fill=(60, 52, 44))
+    p.poly([(9, 8), (23, 8), (21, 6), (11, 6)], fill=(74, 64, 54), outline=(40, 34, 28))
+    p.rect(10, 8, 22, 24, fill=(255, 206, 96), outline=(70, 60, 50), width=1.1)
+    p.rect(12.5, 10.5, 19.5, 21.5, fill=(255, 238, 160))
+    p.line([(16, 8), (16, 24)], (90, 74, 56), 0.7); p.line([(10, 16), (22, 16)], (90, 74, 56), 0.7)
+    p.poly([(9, 24), (23, 24), (21, 28), (11, 28)], fill=(74, 64, 54), outline=(40, 34, 28))
+    return finish(img)
+
+
+def trophy():
+    img, p = new(T, T)
+    p.poly([(5, 4), (27, 4), (24, 29), (8, 29)], fill=(158, 112, 74), outline=(84, 56, 34))
+    p.poly([(9, 8), (23, 8), (21, 25), (11, 25)], fill=(176, 130, 88))
+    for y in (11, 15, 19, 23):
+        p.line([(10, y), (22, y)], (130, 92, 58), 0.7)
+    p.rect(3, 2, 29, 5, fill=(110, 76, 46), outline=(60, 40, 24), width=0.8)
+    p.poly([(12, 5), (10, 1), (14, 4)], fill=(236, 228, 200)); p.poly([(20, 5), (22, 1), (18, 4)], fill=(236, 228, 200))
+    return finish(img)
+
+
 def fountain():
     img, p = new(T, T)
     shadow(img, (2, 5, 30, 31), 1.1, 70)
@@ -401,6 +447,10 @@ def build(defs):
     base[("statue", "stone")] = statue()
     base[("bookshelf", "wood")] = bookshelf()
     base[("fountain", "stone")] = fountain()
+    base[("table", "wood")] = table()
+    base[("painting", "wood")] = painting()
+    base[("lantern", "iron")] = lantern()
+    base[("trophy", "wood")] = trophy()
     base[("small_cabinet", "wood")] = small_cabinet()
     base[("large_cabinet", "wood")] = large_cabinet()
     out = {}

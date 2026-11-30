@@ -50,6 +50,15 @@ BUILDING_DEFS = {
         "wood": {"name": "小木柜", "cost": {"wood": 6}, "hp": 100, "build_time": 40, "color": (150, 110, 70)}}},
     "large_cabinet": {"name": "大柜子", "layer": 1, "walkable": False, "w": 1, "h": 2, "max_types": 10, "variants": {
         "wood": {"name": "大木柜", "cost": {"wood": 12}, "hp": 150, "build_time": 60, "color": (140, 100, 60)}}},
+    # --- v0.16.0：家具与装饰 ---
+    "table": {"name": "桌子", "layer": 1, "walkable": False, "w": 1, "h": 1, "variants": {
+        "wood": {"name": "木桌", "cost": {"wood": 6}, "hp": 80, "build_time": 35, "color": (150, 105, 65)}}},
+    "painting": {"name": "挂画", "layer": 1, "walkable": False, "w": 1, "h": 1, "variants": {
+        "wood": {"name": "羊毛挂画", "cost": {"wood": 3, "wool": 2}, "hp": 40, "build_time": 40, "color": (190, 150, 90)}}},
+    "lantern": {"name": "灯笼", "layer": 1, "walkable": False, "w": 1, "h": 1, "variants": {
+        "iron": {"name": "铁灯笼", "cost": {"iron": 1, "wood": 2}, "hp": 40, "build_time": 30, "color": (230, 170, 70)}}},
+    "trophy": {"name": "兽皮挂饰", "layer": 1, "walkable": False, "w": 1, "h": 1, "variants": {
+        "wood": {"name": "兽皮挂饰", "cost": {"leather": 4, "wood": 2}, "hp": 60, "build_time": 50, "color": (130, 90, 60)}}},
 
     # --- 新增：无菌设施 ---
     "sterile_floor": {"name": "无菌地面", "layer": 0, "walkable": True, "w": 1, "h": 1, "variants": {
@@ -301,6 +310,20 @@ class Building:
             pygame.draw.circle(surface, (90, 160, 220), (sx + TILE_SIZE // 2, sy + TILE_SIZE // 2), 10)
             pygame.draw.line(surface, (200, 230, 250), (sx + TILE_SIZE // 2, sy + 18), (sx + TILE_SIZE // 2, sy + 7), 2)
             pygame.draw.circle(surface, (220, 240, 255), (sx + TILE_SIZE // 2, sy + 6), 3)
+        elif self.kind == "table":
+            pygame.draw.rect(surface, (150, 105, 65), (sx + 3, sy + 6, TILE_SIZE - 6, TILE_SIZE - 12), border_radius=3)
+            pygame.draw.rect(surface, (95, 62, 36), (sx + 3, sy + 6, TILE_SIZE - 6, TILE_SIZE - 12), 2, border_radius=3)
+        elif self.kind == "painting":
+            pygame.draw.rect(surface, (120, 80, 45), (sx + 4, sy + 5, TILE_SIZE - 8, TILE_SIZE - 10))
+            pygame.draw.rect(surface, (120, 180, 220), (sx + 7, sy + 8, TILE_SIZE - 14, 8))
+            pygame.draw.rect(surface, (110, 170, 90), (sx + 7, sy + 16, TILE_SIZE - 14, 8))
+            pygame.draw.circle(surface, (250, 220, 90), (sx + 21, sy + 12), 3)
+        elif self.kind == "lantern":
+            pygame.draw.rect(surface, (70, 60, 50), (sx + 11, sy + 5, 10, 22), border_radius=2)
+            pygame.draw.rect(surface, (250, 200, 90), (sx + 13, sy + 9, 6, 14))
+        elif self.kind == "trophy":
+            pygame.draw.polygon(surface, (150, 105, 70), [(sx + 6, sy + 6), (sx + TILE_SIZE - 6, sy + 6), (sx + TILE_SIZE - 9, sy + TILE_SIZE - 6), (sx + 9, sy + TILE_SIZE - 6)])
+            pygame.draw.polygon(surface, (80, 55, 35), [(sx + 6, sy + 6), (sx + TILE_SIZE - 6, sy + 6), (sx + TILE_SIZE - 9, sy + TILE_SIZE - 6), (sx + 9, sy + TILE_SIZE - 6)], 2)
         elif self.kind == "small_cabinet":
             pygame.draw.rect(surface, (150, 110, 70), rect);
             pygame.draw.rect(surface, (100, 70, 40), rect, 2)

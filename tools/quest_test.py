@@ -65,7 +65,9 @@ check("Q5 击杀动物被计数并完成第一步", g.quests.animals_killed == 3
 check("Q5 第二步从 0 开始计数（不重复算旧击杀）", g.quests.active and g.quests.progress(g.quests.active[-1], g, {}) == 0)
 
 # Q6 守卫链
-g = mk(); g.quests.chain_on[3] = True; g.quests._chain_step(g, 3)
+from systems.quests import CHAINS as _CH
+_GUARD = next(i for i, c in enumerate(_CH) if c[0] == "守卫者")
+g = mk(); g.quests.chain_on[_GUARD] = True; g.quests._chain_step(g, _GUARD)
 c = g.colonists[0]; tx, ty = c.current_tile()
 for i in range(3):
     e = Enemy(tx + 20, ty + i, "pistol", ctx=g.ctx); e.hp = 0; g.enemies.append(e)

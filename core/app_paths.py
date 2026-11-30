@@ -26,6 +26,11 @@ from core.version import DATA_DIR_NAME, GAME_VERSION
 _log_file = None
 
 
+def is_android():
+    """在安卓上（python-for-android 打包的 APK）运行。"""
+    return "ANDROID_ARGUMENT" in os.environ or "ANDROID_PRIVATE" in os.environ
+
+
 def is_frozen():
     return bool(getattr(sys, "frozen", False))
 
@@ -45,6 +50,8 @@ def user_data_dir(create=True):
     override = os.environ.get("RW_DATA_DIR")
     if override:
         path = override
+    elif is_android():
+        path = os.path.join(os.environ.get("ANDROID_PRIVATE") or os.path.expanduser("~"), DATA_DIR_NAME)
     elif sys.platform.startswith("win"):
         path = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), DATA_DIR_NAME)
     elif sys.platform == "darwin":

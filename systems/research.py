@@ -44,6 +44,8 @@ class ResearchManager:
         if material == "wool" and "tailoring" not in self.completed: return False
         if kind == "bed" and material == "feather" and "tailoring" not in self.completed: return False
         if kind == "fountain" and "stone_masonry" not in self.completed: return False
+        if kind == "painting" and "tailoring" not in self.completed: return False
+        if kind == "lantern" and "smelting" not in self.completed: return False
         if kind == "statue" and "stone_masonry" not in self.completed: return False
         if kind == "floor" and material == "stone" and "stone_masonry" not in self.completed: return False
         if kind in ("wall", "door", "window") and material == "stone" and "stone_masonry" not in self.completed: return False

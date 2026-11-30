@@ -161,6 +161,8 @@ class GameWorld:
         self.meteor_timer = self.game_time.day_length_sec * 2.5       # 第 3 天前后第一次陨石
         self.meteors_spawned = 0
         from systems.quests import QuestManager
+        from systems.weather import Weather
+        self.weather = Weather(self.seed)
         self.quests = QuestManager(self.game_time.day_length_sec)    # 支线任务
         from ui.quest_menu import QuestMenu
         self.quest_menu = QuestMenu(font)
@@ -1130,7 +1132,7 @@ class GameWorld:
     def _spawn_herd(self):
         """兽群迁徙：一群同种动物从地图边缘出现，给猎人送肉送皮。只用 self.rng。"""
         from entities.animal import SPECIES
-        species = self.rng.choice(["rabbit", "deer", "sheep", "chicken", "boar", "fox", "deer", "sheep"])
+        species = self.rng.choice(["rabbit", "deer", "sheep", "chicken", "boar", "fox", "deer", "sheep", "cow", "cow", "goose", "pig"])
         want = self.rng.randint(5, 8)
         side = self.rng.choice(["北", "南", "西", "东"])
         for _try in range(40):
@@ -1197,6 +1199,13 @@ class GameWorld:
         dt = TICK_DT
 
         self.game_time.update()
+        self.weather.update(self)
+        if self.weather.announce:
+            from systems.weather import WEATHER_NAMES
+            k, self.weather.announce = self.weather.announce, None
+            if not getattr(self, "_booting", False):
+                self.log.add(f"天气变化：{self.weather.season}季 · {WEATHER_NAMES[k]}", (170, 200, 240))
+        self.farms.growth_mult = self.weather.growth_mult()
         self.farms.update(dt)
         self.room_mgr.update(dt)
         self.zones.update(self)
@@ -1399,15 +1408,43 @@ class GameWorld:
             shade.set_alpha(int((1.0 - light) * 160))
             surface.blit(shade, (0, 0))
 
+        self._draw_weather(surface, screen_w, screen_h)
+
         # ---- 界面：画在逻辑尺寸画布上再缩放叠加（缩放为 1.0 时直接画在屏幕上）----
         ui = self.ui_layer.begin(surface, self.ui_scale)
         self._draw_ui(ui, self.ui_w, self.ui_h)
         self.ui_layer.end(surface)
 
+    def _draw_weather(self, surface, w, h):
+        """雨/雪粒子与季节色调（只影响画面，不影响模拟）。"""
+        k = self.weather.kind
+        tints = {"春": (120, 200, 120, 14), "夏": (255, 220, 120, 14), "秋": (230, 140, 60, 22), "冬": (190, 210, 255, 28)}
+        t = tints[self.weather.season]
+        ov = pygame.Surface((w, h), pygame.SRCALPHA)
+        ov.fill(t)
+        if k in ("rain", "storm"):
+            gl = pygame.Surface((w, h), pygame.SRCALPHA)
+            gl.fill((40, 50, 70, 50 if k == "rain" else 90))
+            surface.blit(gl, (0, 0))
+        surface.blit(ov, (0, 0))
+        if k == "clear":
+            return
+        n = {"rain": 90, "storm": 190, "snow": 80}[k]
+        tk = self.game_time.tick
+        for i in range(n):
+            x = (i * 977 + (tk * (3 if k == "snow" else 9) if k != "snow" else 0)) % w
+            if k == "snow":
+                y = (i * 631 + tk * 2) % h
+                x = (i * 977 + int(8 * __import__("math").sin((tk + i * 13) / 40.0))) % w
+                pygame.draw.circle(surface, (245, 248, 255), (int(x), int(y)), 2)
+            else:
+                y = (i * 631 + tk * 14) % h
+                pygame.draw.line(surface, (160, 180, 220), (int(x), int(y)), (int(x) - 3, int(y) + 9), 1)
+
     def _draw_ui(self, surface, screen_w, screen_h):
         """所有界面元素。surface / screen_w / screen_h 都是界面逻辑尺寸下的。"""
         speed_text = "暂停" if self.game_speed == 0 else f"{int(self.game_speed)}x"
-        info = (f"{self.game_time.time_str()} | 速度 {speed_text} | 殖民者 {len(self.colonists)} | "
+        info = (f"{self.game_time.time_str()} {self.weather.label()} | 速度 {speed_text} | 殖民者 {len(self.colonists)} | "
                 f"敌人 {len(self.enemies)} | 动物 {len(self.animals)}")
         surface.blit(self.font_big.render(info, True, WHITE), (10, 10))
         if self.player_profiles:

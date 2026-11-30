@@ -121,6 +121,14 @@ class RoomManager:
                 score += 6
             elif b and b.kind == "fountain":
                 score += 20
+            elif b and b.kind == "table":
+                score += 4
+            elif b and b.kind == "painting":
+                score += 16
+            elif b and b.kind == "lantern":
+                score += 10
+            elif b and b.kind == "trophy":
+                score += 22
             elif b and b.kind == "statue":
                 score += 30
             elif b and b.kind == "sterile_floor":

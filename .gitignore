@@ -6,6 +6,7 @@ __pycache__/
 build/
 dist/
 *.spec
+!buildozer.spec
 
 # 运行时生成
 desync_report.json

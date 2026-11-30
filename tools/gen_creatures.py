@@ -132,6 +132,94 @@ def boar():
     return finish(img)
 
 
+
+def cow():
+    img, p = new(AW, AH); ground(img, 24, 40)
+    hide, dark = (240, 238, 232), (46, 40, 38)
+    for x in (11, 16, 31, 36):
+        p.line([(x, 27), (x, 35)], (210, 206, 198), 3.2); p.rect(x - 1.8, 34, x + 1.8, 36.5, fill=dark)
+    p.ell(4, 11, 38, 31, fill=hide, outline=dark, width=1)
+    for (cx, cy, rx, ry) in ((13, 18, 5, 4.5), (27, 22, 6, 5), (20, 14, 3.4, 2.6)):    # 黑斑
+        p.ell(cx - rx, cy - ry, cx + rx, cy + ry, fill=dark)
+    p.ell(6, 24, 34, 31, fill=(224, 220, 212))
+    p.line([(4, 15), (1, 22), (2, 27)], dark, 1.6); p.circ(2, 28, 1.6, fill=dark)    # 尾巴
+    p.ell(31, 12, 46, 29, fill=hide, outline=dark, width=0.9)                         # 头
+    p.ell(38, 20, 47, 29, fill=(238, 170, 160), outline=dark, width=0.7)             # 口鼻
+    p.circ(43, 25, 0.8, fill=dark); p.circ(45.5, 25, 0.8, fill=dark)
+    p.poly([(33, 13), (31, 8), (36, 12)], fill=(236, 226, 190), outline=dark)         # 角
+    p.ell(30, 13, 34, 18, fill=dark)                                                  # 耳
+    eye(p, 39, 17, 1.2)
+    return finish(img)
+
+
+def pig():
+    img, p = new(AW, AH); ground(img, 24, 36)
+    skin, dark = (244, 178, 176), (150, 92, 94)
+    for x in (13, 17, 31, 35):
+        p.line([(x, 28), (x, 35)], (226, 150, 150), 3.2); p.rect(x - 1.7, 34, x + 1.7, 36, fill=(110, 70, 70))
+    p.ell(5, 13, 40, 32, fill=skin, outline=dark, width=1)
+    p.ell(9, 24, 36, 32, fill=shade(skin, 0.92))
+    p.line([(5, 20), (2, 17), (4, 14), (1, 12)], dark, 1.4)                           # 卷尾
+    p.ell(33, 14, 46, 29, fill=skin, outline=dark, width=0.9)
+    p.ell(40, 19, 48, 28, fill=(250, 150, 160), outline=dark, width=0.7)
+    p.circ(44.5, 22.5, 0.9, fill=dark); p.circ(44.5, 26, 0.9, fill=dark)
+    p.poly([(34, 15), (36, 9), (40, 16)], fill=(236, 150, 150), outline=dark)
+    eye(p, 39, 19, 1.1)
+    return finish(img)
+
+
+def goose():
+    img, p = new(AW, AH); ground(img, 22, 26)
+    white, dark = (248, 248, 244), (120, 120, 116)
+    for x in (20, 26):
+        p.line([(x, 28), (x, 35)], (244, 160, 50), 2); p.poly([(x - 3, 36), (x + 3, 36), (x, 34)], fill=(244, 160, 50))
+    p.ell(8, 15, 34, 31, fill=white, outline=dark, width=1)
+    p.poly([(9, 20), (2, 16), (6, 26)], fill=(230, 230, 224), outline=dark)            # 尾
+    p.ell(14, 19, 30, 29, fill=(228, 228, 220))                                                    # 翅膀
+    p.line([(31, 20), (34, 12), (37, 8)], white, 5.5)                                              # 脖子
+    p.circ(38, 7, 4.6, fill=white, outline=dark, width=0.7)
+    p.poly([(41, 6), (47, 8), (41, 10)], fill=(246, 150, 40), outline=(170, 100, 20))  # 喙
+    eye(p, 38.5, 6, 1.0)
+    return finish(img)
+
+
+def wolf():
+    img, p = new(AW, AH); ground(img, 24, 38)
+    fur, dark, light = (128, 128, 134), (54, 54, 60), (200, 200, 204)
+    for x in (12, 17, 31, 35):
+        p.line([(x, 27), (x, 35)], dark, 2.8); p.rect(x - 1.6, 34, x + 1.6, 36, fill=(30, 30, 34))
+    p.ell(6, 14, 38, 30, fill=fur, outline=dark, width=1)
+    p.ell(10, 24, 34, 30, fill=light)
+    for x in range(10, 34, 4):
+        p.poly([(x, 15), (x + 2, 11), (x + 4, 15)], fill=shade(fur, 0.8))
+    p.poly([(7, 18), (-1, 24), (3, 28)], fill=shade(fur, 0.8), outline=dark)            # 尾
+    p.ell(30, 12, 44, 26, fill=fur, outline=dark, width=0.9)
+    p.poly([(41, 15), (48, 21), (41, 25)], fill=light, outline=dark)                    # 口鼻
+    p.circ(47, 20.5, 1.0, fill=(20, 20, 22))
+    p.poly([(32, 13), (34, 6), (38, 13)], fill=dark); p.poly([(36, 12), (39, 6), (42, 14)], fill=dark)
+    eye(p, 39, 17, 1.2, (240, 190, 60))
+    p.poly([(43, 24), (44.5, 28), (46, 24)], fill=(250, 250, 244))                                  # 獠牙
+    return finish(img)
+
+
+def bear():
+    img, p = new(AW, AH); ground(img, 24, 42)
+    fur, dark = (92, 62, 42), (42, 28, 20)
+    for x in (10, 17, 30, 37):
+        p.line([(x, 26), (x, 35)], dark, 4.4); p.rect(x - 2.4, 34, x + 2.4, 36.5, fill=(26, 18, 14))
+    p.ell(3, 7, 39, 32, fill=fur, outline=dark, width=1.1)
+    p.ell(14, 4, 28, 14, fill=shade(fur, 0.9))                                                    # 肩峰
+    p.ell(7, 22, 36, 32, fill=shade(fur, 0.86))
+    p.circ(5, 15, 2.4, fill=dark)
+    p.ell(32, 10, 47, 27, fill=fur, outline=dark, width=1)
+    p.ell(41, 17, 48, 26, fill=(176, 140, 104), outline=dark, width=0.7)
+    p.circ(46.5, 19.5, 1.2, fill=(20, 14, 12))
+    p.circ(35, 11, 3.2, fill=fur, outline=dark, width=0.7); p.circ(41, 10.5, 3.0, fill=fur, outline=dark, width=0.7)
+    eye(p, 39, 16, 1.1, (230, 190, 90))
+    for x in (11, 18, 31, 38):                                                                    # 爪
+        p.line([(x - 1, 36), (x - 1, 37.5)], (236, 232, 214), 0.9); p.line([(x + 1.2, 36), (x + 1.2, 37.5)], (236, 232, 214), 0.9)
+    return finish(img)
+
 # ---------------- 小人 / 敌人（俯视，朝右；男 / 女两套） ----------------
 CW = 44
 K = CW / 36.0
@@ -222,7 +310,8 @@ def sapling(stage):
 
 def build():
     o = {"animal_rabbit": rabbit(), "animal_deer": deer(), "animal_chicken": chicken(),
-         "animal_sheep": sheep(), "animal_fox": fox(), "animal_boar": boar()}
+         "animal_sheep": sheep(), "animal_fox": fox(), "animal_boar": boar(),
+         "animal_cow": cow(), "animal_pig": pig(), "animal_goose": goose(), "animal_wolf": wolf(), "animal_bear": bear()}
     for g in ("male", "female"):
         o[f"colonist_{g}_body"] = person_body(g, (236, 236, 240))
         o[f"enemy_{g}_body"] = person_body(g, (176, 48, 44))

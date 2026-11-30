@@ -1,0 +1,25 @@
+# 云端打包安卓 APK：
+#   GitHub 仓库页面 → Actions → "打包安卓 APK" → Run workflow；
+#   跑完（首次约 20~40 分钟）在该次运行页面最下方的 Artifacts 里下载 sandboxgame-apk，解压得到 .apk，发到手机安装。
+# 注意：这个文件必须放在仓库根目录的 .github/workflows/ 下；buildozer.spec 也要在仓库根目录。
+#       如果你的游戏代码在仓库的子文件夹里，把 working-directory 改成那个子文件夹。
+name: 打包安卓 APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with Buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        id: buildozer
+        with:
+          command: buildozer android debug
+          buildozer_version: stable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sandboxgame-apk
+          path: ${{ steps.buildozer.outputs.filename }}

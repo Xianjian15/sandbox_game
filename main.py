@@ -11,7 +11,7 @@ from net.session import LockstepSession, DEFAULT_PORT, get_lan_ip
 from ui.menu import run_menu
 from ui.fonts import load_font, font_source
 from ui import tutorial
-from core.app_paths import setup_logging, report_crash, data_file, resource_path
+from core.app_paths import setup_logging, report_crash, data_file, resource_path, is_android
 from core.version import GAME_VERSION, DISPLAY_NAME
 from core.profile import Profile, sanitize_name
 from core import ui_scale as uis
@@ -23,7 +23,7 @@ _MSG_LAYER = uis.UiLayer(alpha=False)
 _CONFIRM_LAYER = uis.UiLayer(alpha=True)
 
 
-FORCE_TOUCH = False
+FORCE_TOUCH = is_android()       # 安卓上默认触屏操作模式（仍可在游戏菜单 M 里切换）
 AUDIO = NullAudio()            # main() 里换成真正的 AudioManager
 
 
@@ -354,10 +354,13 @@ def window_title():
 def main():
     args = parse_args()
     global FORCE_TOUCH
-    FORCE_TOUCH = bool(args.touch)
+    FORCE_TOUCH = bool(args.touch) or is_android()
     pygame.init()
     set_window_icon()                      # 要在 set_mode 之前，部分系统才会生效
-    screen = pygame.display.set_mode((INIT_W, INIT_H), pygame.RESIZABLE)
+    if is_android():
+        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)     # 手机：铺满屏幕
+    else:
+        screen = pygame.display.set_mode((INIT_W, INIT_H), pygame.RESIZABLE)
     pygame.display.set_caption(window_title())
     clock = pygame.time.Clock()
     fonts = {"normal": load_font(16), "big": load_font(20), "small": load_font(14),

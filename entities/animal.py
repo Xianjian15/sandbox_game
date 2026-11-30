@@ -14,7 +14,15 @@ SPECIES = {
     "fox":     {"name": "狐狸",   "hp": 24, "speed": 4.6, "radius": 0.33, "color": (225, 120, 40), "meat": 2, "extra": {"leather": 2}},
     "boar":    {"name": "野猪",   "hp": 60, "speed": 3.3, "radius": 0.45, "color": (95, 70, 55), "meat": 7, "extra": {"leather": 2}, "bite": 6},
 }
-SPAWN_POOL = ["rabbit", "rabbit", "deer", "deer", "chicken", "chicken", "sheep", "sheep", "fox", "boar"]
+SPECIES.update({
+    "cow":   {"name": "野牛", "hp": 70, "speed": 2.6, "radius": 0.5, "color": (240, 238, 232), "meat": 9, "extra": {"leather": 4}},
+    "pig":   {"name": "野猪仔", "hp": 38, "speed": 2.8, "radius": 0.4, "color": (244, 178, 176), "meat": 6, "extra": {"leather": 1}},
+    "goose": {"name": "大鹅", "hp": 16, "speed": 2.8, "radius": 0.3, "color": (248, 248, 244), "meat": 3, "extra": {"feather": 4}},
+    "wolf":  {"name": "灰狼", "hp": 48, "speed": 4.8, "radius": 0.4, "color": (128, 128, 134), "meat": 4, "extra": {"leather": 3}, "bite": 9},
+    "bear":  {"name": "棕熊", "hp": 130, "speed": 3.4, "radius": 0.55, "color": (92, 62, 42), "meat": 12, "extra": {"leather": 6}, "bite": 18},
+})
+SPAWN_POOL = ["rabbit", "rabbit", "deer", "deer", "chicken", "chicken", "sheep", "sheep", "fox", "boar",
+              "cow", "cow", "pig", "goose", "goose", "wolf", "bear"]
 
 
 def pick_species(rng):
@@ -125,6 +133,17 @@ class Animal:
             pygame.draw.polygon(surface, col, [(sx + 9 * f, sy - 9), (sx + 17 * f, sy - 2), (sx + 9 * f, sy + 2)])
             pygame.draw.polygon(surface, (245, 245, 240), [(sx - 11 * f, sy - 2), (sx - 20 * f, sy - 8), (sx - 18 * f, sy + 3)])
             pygame.draw.circle(surface, (20, 20, 20), (int(sx + 14 * f), int(sy - 2)), 1)
+        elif sp in ("cow", "pig", "wolf", "bear"):      # 没有贴图时的简化外形：椭圆身体 + 头 + 四条腿
+            big = 1.2 if sp in ("cow", "bear") else 1.0
+            pygame.draw.ellipse(surface, col, (sx - 14 * big, sy - 9 * big, 28 * big, 18 * big)); pygame.draw.ellipse(surface, outline, (sx - 14 * big, sy - 9 * big, 28 * big, 18 * big), 1)
+            pygame.draw.circle(surface, col, (int(sx + 14 * f * big), int(sy - 2)), int(7 * big))
+            for ox in (-9, -3, 4, 10):
+                pygame.draw.line(surface, outline, (sx + ox, sy + 7), (sx + ox, sy + 14), 3)
+        elif sp == "goose":
+            pygame.draw.ellipse(surface, col, (sx - 10, sy - 4, 20, 12)); pygame.draw.ellipse(surface, outline, (sx - 10, sy - 4, 20, 12), 1)
+            pygame.draw.line(surface, col, (sx + 6 * f, sy - 2), (sx + 9 * f, sy - 11), 3)
+            pygame.draw.circle(surface, col, (int(sx + 10 * f), int(sy - 12)), 3)
+            pygame.draw.polygon(surface, (246, 150, 40), [(sx + 12 * f, sy - 13), (sx + 17 * f, sy - 11), (sx + 12 * f, sy - 10)])
         else:   # boar
             pygame.draw.ellipse(surface, col, (sx - 14, sy - 9, 28, 18)); pygame.draw.ellipse(surface, outline, (sx - 14, sy - 9, 28, 18), 1)
             pygame.draw.circle(surface, col, (int(sx + 14 * f), int(sy - 1)), 7)
@@ -208,7 +227,7 @@ class Animal:
             eye_x = sx + 6 if facing_right else sx - 6
             pygame.draw.circle(surface, (220, 50, 50), (int(eye_x), int(sy - 4)), 2)
 
-        elif self.species in ("chicken", "fox", "sheep", "boar"):
+        elif self.species in ("chicken", "fox", "sheep", "boar", "cow", "pig", "wolf", "bear", "goose"):
             self._draw_new(surface, sx, sy, body_color, outline_col, facing_right)
 
         else:

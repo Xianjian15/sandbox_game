@@ -88,9 +88,11 @@ class FarmManager:
                 return f
         return None
 
+    growth_mult = 1.0           # 季节/天气倍率，由 GameWorld 每 tick 设置
+
     def update(self, dt):
         for f in self.farms:
-            f.update(dt)
+            f.update(dt * self.growth_mult)
 
     def draw(self, surface, camera):
         for f in self.farms:
