@@ -27,6 +27,8 @@ class Toolbar:
             ("music", "音乐 (P)", (200, 140, 240)),
         ]
 
+        if getattr(self, "show_flag", False):
+            tools.append(("mine_flag", "插旗 (Z)", (255, 90, 90)))
         start_x = 20
         for i, (mode_key, label, color) in enumerate(tools):
             rect = pygame.Rect(start_x + i * 108, y + 8, 100, 44)

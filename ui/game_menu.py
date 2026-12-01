@@ -16,6 +16,8 @@ ITEMS = [
     ("sfx_vol", "音效音量"),
     ("mute", "静音"),                     # 点一下开关（文字里显示当前状态）
     ("settings", "设置（操作模式 / 更多选项）"),
+    ("mine", "扫雷模式"),                 # 特殊行：点一下开关（文字里显示状态）；联机时通过指令同步
+    ("mine_cnt", "雷的数量"),             # 特殊行：-/+ 每次 50；更改会重新布雷
     ("ui", "界面大小"),                 # 特殊行：中间显示百分比，左右两个小按钮
     ("input", "操作模式"),               # 点一下在 电脑 / 触屏 之间切换（文字里显示当前模式）
     ("fullscreen", "全屏 / 窗口  (F11)"),
@@ -24,7 +26,7 @@ ITEMS = [
 ]
 
 
-STEP_ROWS = ("ui", "music_vol", "sfx_vol")        # 带 - / + 小按钮的行
+STEP_ROWS = ("ui", "music_vol", "sfx_vol", "mine_cnt")        # 带 - / + 小按钮的行
 VOL_KIND = {"music_vol": "music", "sfx_vol": "sfx"}
 
 
@@ -37,6 +39,8 @@ class GameMenu:
         self.rects = {}            # 名称 -> Rect（逻辑坐标，绘制时更新）
         self.ui_pref_text = ""
         self.input_text = "电脑"
+        self.mine_on = False                # 由 GameWorld 每帧同步（模拟状态的只读副本）
+        self.mine_count = 0
         self.page = "main"                  # "main" 菜单 / "settings" 设置页
         self.panel = SettingsPanel()
 
@@ -91,6 +95,8 @@ class GameMenu:
             self.sel = (self.sel - 1) % len(ITEMS)
         elif key == pygame.K_DOWN:
             self.sel = (self.sel + 1) % len(ITEMS)
+        elif key in (pygame.K_LEFT, pygame.K_RIGHT) and ITEMS[self.sel][0] == "mine_cnt":
+            return "mine_cnt_minus" if key == pygame.K_LEFT else "mine_cnt_plus"
         elif key == pygame.K_LEFT and ITEMS[self.sel][0] == "ui":
             return "ui_minus"
         elif key == pygame.K_RIGHT and ITEMS[self.sel][0] == "ui":
@@ -122,7 +128,7 @@ class GameMenu:
     def handle_click(self, pos):
         if self.page == "settings":
             return self._from_panel(self.panel.handle_click(pos))
-        for name in ("ui_minus", "ui_plus"):
+        for name in ("ui_minus", "ui_plus", "mine_cnt_minus", "mine_cnt_plus"):
             r = self.rects.get(name)
             if r and r.collidepoint(pos):
                 return name
@@ -152,7 +158,8 @@ class GameMenu:
             self.panel.input_text, self.panel.ui_text = self.input_text, self.ui_pref_text
             self.panel.draw(surface, w, h, font, font_big)
             return
-        row_h, gap = 40, 8
+        gap = 8
+        row_h = int(max(24, min(40, (h - 20 - 106) / len(ITEMS) - gap)))      # 行多了就压矮一点，保证放得下
         ph = 70 + len(ITEMS) * (row_h + gap) + 36
         pw = self.W
         x, y = w // 2 - pw // 2, max(10, h // 2 - ph // 2)
@@ -173,7 +180,8 @@ class GameMenu:
             pygame.draw.rect(surface, (60, 80, 105) if sel else (40, 42, 50), r, border_radius=6)
             pygame.draw.rect(surface, col if sel else (90, 95, 110), r, 2, border_radius=6)
             if name in STEP_ROWS:
-                val = self.ui_pref_text if name == "ui" else f"{self._vol_pct(name)}%"
+                val = (self.ui_pref_text if name == "ui" else
+                       (f"{self.mine_count}" if name == "mine_cnt" else f"{self._vol_pct(name)}%"))
                 lt = font.render(f"{label}  {val}", True, (235, 235, 240))
                 surface.blit(lt, (r.x + 14, r.centery - lt.get_height() // 2))
                 base = "ui" if name == "ui" else name
@@ -185,6 +193,7 @@ class GameMenu:
                     st = font.render(sym, True, (235, 235, 240))
                     surface.blit(st, (br.centerx - st.get_width() // 2, br.centery - st.get_height() // 2))
             else:
+                if name == "mine": label = "扫雷模式：已开启（点击关闭）" if self.mine_on else "扫雷模式：关闭（点击开启）"
                 if name == "input": label = f"操作模式：{self.input_text}（点击切换）"
                 if name == "mute": label = "静音：已开启（点击取消）" if self.panel.audio.muted else "静音：关闭（点击开启）"
                 lt = font.render(label, True, (255, 200, 200) if danger else (235, 235, 240))

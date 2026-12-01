@@ -168,6 +168,8 @@ class GameWorld:
         self.quest_menu = QuestMenu(font)
         from ui.trade_menu import TradeMenu
         from systems.trade import TradeManager
+        from systems.minefield import Minefield
+        self.minefield = Minefield()
         self.trade_menu = TradeMenu(font)
         self.trade_menu.emit = self.issue
         self.trade = TradeManager(120.0)
@@ -633,6 +635,14 @@ class GameWorld:
                 self.show_help = False
             return
 
+        if self.mode == "mine_flag":
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and not self.minefield.over:
+                if self._L(event.pos)[1] < self.ui_h - self.get_bottom_ui_height():
+                    tx, ty = self.camera.screen_to_tile(*event.pos)
+                    self.issue(cmdlib.make("mine_flag", tx=int(tx), ty=int(ty)))
+                    self.audio.play("click")
+            return
+
         if self.mode in ("stockpile", "build", "deconstruct", "farm", "harvest_area", "hunt_area"):
             self._handle_drag_mode(event, screen_w, screen_h)
             return
@@ -665,6 +675,15 @@ class GameWorld:
             self.touch.toggle()                 # 电脑 ↔ 触屏；菜单保持打开
         elif act == "settings":
             self.menu.page = "settings"
+        elif act in ("mine", "mine_cnt_minus", "mine_cnt_plus"):
+            from systems.minefield import STEP
+            mf = self.minefield
+            on, cnt = mf.enabled, mf.count
+            if act == "mine": on = not on
+            elif act == "mine_cnt_minus": cnt -= STEP
+            else: cnt += STEP
+            self.issue(cmdlib.make("mine_cfg", on=1 if on else 0, count=int(mf.clamp_count(cnt))))
+            if act != "mine" and not mf.enabled: pass
         else:
             self.app_request = act            # fullscreen / menu / quit / ui_plus / ui_minus：由 main 处理
             if act not in ("ui_plus", "ui_minus") and not (act == "fullscreen" and self.menu.page == "settings"):
@@ -696,6 +715,10 @@ class GameWorld:
             return
         if event.key == pygame.K_h:
             self.show_help = not self.show_help; return
+        if event.key == pygame.K_z:
+            if self.minefield.enabled:
+                self.mode = "mine_flag" if self.mode != "mine_flag" else None
+            return
         if event.key == pygame.K_y:
             self.mode = "trade" if self.mode != "trade" else None; return
         if event.key == pygame.K_q:
@@ -1078,7 +1101,7 @@ class GameWorld:
         固定步长 TICK_DT，与帧率、倍速、渲染完全无关。
         由 main 的累加器循环（单机）或 net.session（联机）调用。"""
         self.flush_commands()
-        if self.game_speed > 0:
+        if self.game_speed > 0 and not self.minefield.over:      # 踩雷后世界冻结
             self._world_step()
         self.turn += 1
 
@@ -1220,6 +1243,7 @@ class GameWorld:
         self.farms.update(dt)
         self.room_mgr.update(dt)
         self.zones.update(self)
+        self.minefield.update(self)
 
         for c in self.colonists:
             c.update_needs(dt, self.game_time)
@@ -1335,6 +1359,7 @@ class GameWorld:
         self.buildings.draw_layer(surface, self.camera, self.font_small, 0)
         self.items.draw(surface, self.camera, self.font)
         self.buildings.draw_layer(surface, self.camera, self.font_small, 1)
+        self.minefield.draw(surface, self.camera, self.font, self)
 
         for a in self.animals:
             a.draw(surface, self.camera, self.font)
@@ -1428,6 +1453,20 @@ class GameWorld:
         self._draw_ui(ui, self.ui_w, self.ui_h)
         self.ui_layer.end(surface)
 
+    def _draw_mine_over(self, surface, w, h):
+        """踩雷后的结算：地图上显示所有地雷（见 Minefield.draw），这里叠一条横幅。"""
+        mf = self.minefield
+        if not (mf.enabled and mf.over):
+            return
+        band = pygame.Surface((w, 110), pygame.SRCALPHA)
+        band.fill((60, 0, 0, 200))
+        y = h // 2 - 80
+        surface.blit(band, (0, y))
+        t = self.font_big.render("游戏结束：踩到了地雷！", True, (255, 120, 120))
+        surface.blit(t, (w // 2 - t.get_width() // 2, y + 16))
+        t2 = self.font.render(f"本局存活 {self.game_time.time_str()}　按 M 打开菜单：返回主菜单，或把扫雷模式关/开一次重新布雷继续", True, (240, 220, 220))
+        surface.blit(t2, (w // 2 - t2.get_width() // 2, y + 62))
+
     def _draw_weather(self, surface, w, h):
         """雨/雪粒子与季节色调（只影响画面，不影响模拟）。"""
         k = self.weather.kind
@@ -1490,6 +1529,7 @@ class GameWorld:
         elif self.mode == "music":
             self.music_panel.draw(surface, screen_w, screen_h, self.audio)
 
+        self.toolbar.show_flag = self.minefield.enabled
         self.toolbar.draw(surface, screen_w, screen_h, self.mode)
 
         selected_cols = self.selected_colonists()
@@ -1563,6 +1603,10 @@ class GameWorld:
 
         self.menu.ui_pref_text = pref_text(self.ui_pref).replace("界面大小 ", "")
         self.menu.input_text = "触屏" if self.touch.enabled else "电脑"
+        self.menu.mine_on, self.menu.mine_count = self.minefield.enabled, self.minefield.count
+        if self.mode == "mine_flag" and not self.minefield.enabled:
+            self.mode = None
+        self._draw_mine_over(surface, screen_w, screen_h)
         self.menu.panel.audio = self.audio
         import time as _t
         if self.enemies: self._battle_until = _t.monotonic() + 10.0         # 战斗曲：敌人消失后再持续 10 秒，避免来回切

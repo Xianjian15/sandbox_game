@@ -36,6 +36,8 @@ COMMAND_TYPES = {
     # —— 其他 ——
     "research_set", "toggle_haul", "speed",
     "trade",       # idx: 商人报价序号
+    "mine_cfg",    # on(0/1), count: 扫雷模式开关/雷数（会重新布雷）
+    "mine_flag",   # tx, ty: 在该格插旗/拔旗
 }
 
 
