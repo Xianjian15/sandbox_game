@@ -548,7 +548,7 @@ class GameWorld:
             if self.dragging_cam_right:
                 self.dragging_cam_right = False
                 dist = abs(event.pos[0] - self.right_down_pos[0]) + abs(event.pos[1] - self.right_down_pos[1])
-                if dist < 15 and self.mode is None and not self.show_help and not mouse_in_ui:
+                if dist < 15 and self.mode in (None, "mine_flag") and not self.show_help and not mouse_in_ui:
                     self._handle_right_click(event.pos, shift_held)
             return
 
@@ -636,12 +636,16 @@ class GameWorld:
             return
 
         if self.mode == "mine_flag":
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and not self.minefield.over:
-                if self._L(event.pos)[1] < self.ui_h - self.get_bottom_ui_height():
+            # 只接管左键（插旗）；右键下指令（搬运/移动/狩猎…）、右键拖动视角、滚轮都照常处理
+            left = (getattr(event, "button", None) == 1) if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP) else False
+            if event.type == pygame.MOUSEBUTTONDOWN and left:
+                if not self.minefield.over and self._L(event.pos)[1] < self.ui_h - self.get_bottom_ui_height():
                     tx, ty = self.camera.screen_to_tile(*event.pos)
                     self.issue(cmdlib.make("mine_flag", tx=int(tx), ty=int(ty)))
                     self.audio.play("click")
-            return
+                return
+            if left:
+                return
 
         if self.mode in ("stockpile", "build", "deconstruct", "farm", "harvest_area", "hunt_area"):
             self._handle_drag_mode(event, screen_w, screen_h)
@@ -1343,6 +1347,7 @@ class GameWorld:
 
         surface.fill(BLACK)
         self.world.draw(surface, self.camera)
+        self.minefield.draw_ground(surface, self.camera, self)
         vx1, vy1, vx2, vy2 = self.camera.view_tiles()
         for (tx, ty) in self.ctx.designated_harvests:
             if tx < vx1 or tx > vx2 or ty < vy1 or ty > vy2: continue
@@ -1359,7 +1364,7 @@ class GameWorld:
         self.buildings.draw_layer(surface, self.camera, self.font_small, 0)
         self.items.draw(surface, self.camera, self.font)
         self.buildings.draw_layer(surface, self.camera, self.font_small, 1)
-        self.minefield.draw(surface, self.camera, self.font, self)
+        self.minefield.draw_marks(surface, self.camera, self.font, self)
 
         for a in self.animals:
             a.draw(surface, self.camera, self.font)

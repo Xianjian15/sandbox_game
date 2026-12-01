@@ -146,27 +146,55 @@ class Minefield:
     _COLORS = {1: (60, 90, 255), 2: (40, 150, 60), 3: (230, 50, 50), 4: (30, 30, 150),
                5: (150, 40, 40), 6: (30, 150, 150), 7: (30, 30, 30), 8: (120, 120, 120)}
 
-    def draw(self, surface, camera, font, g):
-        if not self.enabled:
-            return
+    def _tiles(self):
         import pygame
         from settings import TILE_SIZE
-        x1, y1, x2, y2 = camera.view_tiles()
+        if not hasattr(self, "_t_cover"):
+            S = TILE_SIZE
+            c = pygame.Surface((S, S)); c.fill((255, 255, 255))                 # 盖着的格子：纯白、有立体边
+            pygame.draw.line(c, (170, 170, 175), (0, S - 1), (S - 1, S - 1), 2)
+            pygame.draw.line(c, (170, 170, 175), (S - 1, 0), (S - 1, S - 1), 2)
+            pygame.draw.rect(c, (215, 215, 220), (0, 0, S, S), 1)
+            r = pygame.Surface((S, S)); r.fill((232, 232, 236))                 # 翻开的格子：浅灰白、平的
+            pygame.draw.rect(r, (205, 205, 210), (0, 0, S, S), 1)
+            self._t_cover, self._t_open, self._numcache = c, r, {}
+        return self._t_cover, self._t_open
+
+    def _view(self, camera, g):
         w = g.world
-        x1, y1 = max(0, x1), max(0, y1)
-        x2, y2 = min(w.cols - 1, x2), min(w.rows - 1, y2)
-        if not hasattr(self, "_cover"):
-            self._cover = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
-            self._cover.fill((120, 128, 120, 150))
-            pygame.draw.rect(self._cover, (190, 198, 190, 220), (0, 0, TILE_SIZE, TILE_SIZE), 2)
-            pygame.draw.rect(self._cover, (70, 76, 70, 220), (0, 0, TILE_SIZE, TILE_SIZE), 1)
-            self._numcache = {}
+        x1, y1, x2, y2 = camera.view_tiles()
+        return max(0, x1), max(0, y1), min(w.cols - 1, x2), min(w.rows - 1, y2)
+
+    def draw_ground(self, surface, camera, g):
+        """开启扫雷时，地面（可走地形）全部换成白色格子；放在物品/建筑之前画，这样东西仍然看得见。"""
+        if not self.enabled:
+            return
+        from settings import TILE_SIZE
+        cover, opened = self._tiles()
+        x1, y1, x2, y2 = self._view(camera, g)
+        w = g.world
         for ty in range(y1, y2 + 1):
             for tx in range(x1, x2 + 1):
                 if not w.is_terrain_walkable(tx, ty):
                     continue
                 sx, sy = camera.world_to_screen(tx * TILE_SIZE, ty * TILE_SIZE)
+                surface.blit(opened if (tx, ty) in self.revealed else cover, (sx, sy))
+
+    def draw_marks(self, surface, camera, font, g):
+        """数字、旗子、结束后的地雷（盖在物品和建筑之上）。"""
+        if not self.enabled:
+            return
+        import pygame
+        from settings import TILE_SIZE
+        self._tiles()
+        x1, y1, x2, y2 = self._view(camera, g)
+        w = g.world
+        for ty in range(y1, y2 + 1):
+            for tx in range(x1, x2 + 1):
                 t = (tx, ty)
+                if not w.is_terrain_walkable(tx, ty):
+                    continue
+                sx, sy = camera.world_to_screen(tx * TILE_SIZE, ty * TILE_SIZE)
                 if t in self.revealed:
                     n = self.number(tx, ty)
                     if n:
@@ -182,7 +210,6 @@ class Minefield:
                     pygame.draw.circle(surface, col, (int(sx + TILE_SIZE / 2), int(sy + TILE_SIZE / 2)), TILE_SIZE // 3)
                     pygame.draw.circle(surface, (230, 230, 230), (int(sx + TILE_SIZE / 2 - 3), int(sy + TILE_SIZE / 2 - 3)), 3)
                     continue
-                surface.blit(self._cover, (sx, sy))
                 if t in self.flags:
                     px, py = sx + TILE_SIZE // 2 - 2, sy + 6
                     pygame.draw.line(surface, (40, 40, 40), (px, py), (px, py + TILE_SIZE - 12), 2)

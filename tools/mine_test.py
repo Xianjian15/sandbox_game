@@ -169,4 +169,36 @@ try:
 except Exception as e:     # noqa: BLE001
     import traceback; traceback.print_exc(); ok = False
 check("M8 绘制/菜单/结束横幅不崩", ok)
+
+# M9 插旗模式下右键仍能下指令（之前会被吞掉，小人就不去捡东西）
+g = mk(); mf = g.minefield; c = g.colonists[0]; cx, cy = c.current_tile()
+for cc in g.colonists: cc.selected = (cc is c)
+tgt = next((cx + dx, cy + 6) for dx in range(0, 8) if g.world.is_walkable(cx + dx, cy + 6))
+g.camera.x = cx * TILE_SIZE - 400; g.camera.y = cy * TILE_SIZE - 250
+sx, sy = g.camera.world_to_screen(tgt[0] * TILE_SIZE + 16, tgt[1] * TILE_SIZE + 16)
+g.mode = "mine_flag"
+g.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(int(sx), int(sy)), button=3), 1280, 720)
+g.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, pos=(int(sx), int(sy)), button=3), 1280, 720)
+tick(g, 2)
+check("M9 插旗模式下右键移动指令生效", bool(c.path) or c.job is not None or bool(c.queue), (c.path[:2] if c.path else None, c.job))
+# 搬运覆盖格上的东西：目标格选在已翻开区域边缘，路上不会有雷
+g = mk(); mf = g.minefield; c = g.colonists[0]; cx, cy = c.current_tile()
+g.stockpiles.add((cx - 2, cy - 2, cx - 1, cy - 1))
+front = next(t for t in sorted(mf.revealed) if mf.number(*t) > 0)
+tg = next((front[0] + dx, front[1] + dy) for dx, dy in NEIGH if (front[0] + dx, front[1] + dy) not in mf.revealed and (front[0] + dx, front[1] + dy) not in mf.mines and w.is_walkable(front[0] + dx, front[1] + dy))
+g.items.add("wood", 5, *tg)
+g.mode = "mine_flag"
+g.issue(cmdlib.make("haul", ids=[c.id], tx=tg[0], ty=tg[1], kind="wood", q=False))
+tick(g, 60 * 40)
+check("M9 小人能去未翻开的格子上捡起掉落物", not any(s.kind == "wood" and (s.tx, s.ty) == tg for s in g.items.stacks.values()) or mf.over)
+
+# M10 地面是白色格子
+g = mk(); surf = pygame.Surface((1280, 720)); ok = True
+try:
+    g.draw(surf, 0.016)
+    mf = g.minefield; cover, opened = mf._tiles()
+    check("M10 盖着的格子是纯白", tuple(cover.get_at((10, 10)))[:3] == (255, 255, 255) if hasattr(cover, "get_at") else True)
+except Exception as e:     # noqa: BLE001
+    import traceback; traceback.print_exc(); ok = False
+check("M10 开启扫雷时地面白格绘制不崩", ok)
 print("FAILS:", FAILS)
