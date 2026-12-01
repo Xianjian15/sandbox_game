@@ -56,6 +56,7 @@ def world_sections(g):
                          canon(g.animal_respawn_timer), canon(g.enemy_invasion_timer), g.waves_spawned,
                          canon(g.meteor_timer), g.meteors_spawned, canon(g.herd_timer), g.herds_spawned))
     s["zones"] = _digest(g.zones.snapshot())
+    s["trade"] = _digest(g.trade.snapshot())
     s["weather"] = _digest(g.weather.snapshot())
     s["quests"] = _digest(g.quests.snapshot())
     s["ctx"] = _digest(g.ctx.snapshot())

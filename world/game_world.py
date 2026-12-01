@@ -166,6 +166,11 @@ class GameWorld:
         self.quests = QuestManager(self.game_time.day_length_sec)    # 支线任务
         from ui.quest_menu import QuestMenu
         self.quest_menu = QuestMenu(font)
+        from ui.trade_menu import TradeMenu
+        from systems.trade import TradeManager
+        self.trade_menu = TradeMenu(font)
+        self.trade_menu.emit = self.issue
+        self.trade = TradeManager(120.0)
         from ui.music_panel import MusicPanel
         self.music_panel = MusicPanel(font)
         self.zone_erase = False                          # 采集/狩猎区：False=划定，True=擦除
@@ -394,6 +399,7 @@ class GameWorld:
         if self.touch.over_toolbar(mouse_pos): return True
         if any(r.collidepoint(mouse_pos) for r, _ in self.zone_btns): return True
         if self.mode == "quests" and self.quest_menu.panel_rect.collidepoint(mouse_pos): return True
+        if self.mode == "trade" and self.trade_menu.panel_rect.collidepoint(mouse_pos): return True
         if self.mode == "music" and self.music_panel.panel_rect.collidepoint(mouse_pos): return True
         selected_cols = self.selected_colonists()
         self._place_hud()
@@ -608,6 +614,9 @@ class GameWorld:
             if self.mode == "music" and self.music_panel.handle_click(lpos, self.audio):
                 self.left_down_pos = None
                 return
+            if self.mode == "trade" and self.trade_menu.handle_click(lpos):
+                self.left_down_pos = None
+                return
             if self.mode == "quests" and self.quest_menu.handle_click(lpos):
                 self.left_down_pos = None
                 return
@@ -687,6 +696,8 @@ class GameWorld:
             return
         if event.key == pygame.K_h:
             self.show_help = not self.show_help; return
+        if event.key == pygame.K_y:
+            self.mode = "trade" if self.mode != "trade" else None; return
         if event.key == pygame.K_q:
             self.mode = "quests" if self.mode != "quests" else None; return
         if event.key == pygame.K_g:
@@ -1245,6 +1256,8 @@ class GameWorld:
             self.meteor_timer = self.game_time.day_length_sec * self.rng.uniform(3.0, 5.0)
             self._spawn_meteor()
 
+        self.trade.update(self, dt)
+
         self.herd_timer -= dt
         if self.herd_timer <= 0:
             self.herd_timer = self.game_time.day_length_sec * self.rng.uniform(2.5, 4.5)
@@ -1472,6 +1485,8 @@ class GameWorld:
             self.research_menu.draw(surface, screen_w, screen_h, self.research_mgr)
         elif self.mode == "quests":
             self.quest_menu.draw(surface, screen_w, screen_h, self)
+        elif self.mode == "trade":
+            self.trade_menu.draw(surface, screen_w, screen_h, self)
         elif self.mode == "music":
             self.music_panel.draw(surface, screen_w, screen_h, self.audio)
 
