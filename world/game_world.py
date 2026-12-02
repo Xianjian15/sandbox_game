@@ -114,7 +114,9 @@ class GameWorld:
         self.cmd_seq = 0
         self.cmd_buffer = {}      # tick -> [cmd]
         self.cmd_outbox = []      # 本地新发出、待网络层发送的指令（仅 cmd_delay > 0 时记录）
-        self.cmd_log = None       # 设为 [] 即可录制"实际被执行的指令序列"，用于回放测试
+        self.cmd_log = [] if num_players <= 1 else None     # 录制"实际被执行的指令序列"：回放测试 + 单人存档（存档 = 种子 + 指令）
+        self.save_slot = "1"                  # F5 快速存档用的槽位（读档后沿用被读的槽）
+        self.autosave_turn = 0                # 上次自动存档的回合（纯显示侧状态，不进模拟）
         self.bhud.emit = self.issue
         self.ihud.emit = self.issue
         self.research_menu.emit = self.issue
@@ -175,6 +177,9 @@ class GameWorld:
         from systems.trade import TradeManager
         from systems.minefield import Minefield
         self.minefield = Minefield()
+        from systems.health import HealthSystem
+        self.health = HealthSystem()
+        self.ctx.health = self.health
         from ui.minimap import Minimap
         self.minimap = Minimap(font)
         from ui.achievement_menu import AchievementMenu
@@ -343,7 +348,7 @@ class GameWorld:
     def _update_ui_scale(self, w, h):
         """窗口尺寸/偏好变了就重算缩放比例和界面逻辑尺寸（每帧调用，很便宜）。"""
         self.native_size = (w, h)
-        s = compute_scale(w, h, self.ui_pref)
+        s = compute_scale(w, h, self.ui_pref, self.touch.board)
         lw, lh = logical_size(w, h, s)
         self.ui_scale = s
         if (lw, lh) != (self.ui_w, self.ui_h) or not hasattr(self, "_ui_inited"):
@@ -509,7 +514,7 @@ class GameWorld:
 
         if self.menu.active:                                # 菜单打开时：吞掉所有输入（含鼠标移动、滚屏、拖拽）
             self.menu.ui_pref_text = pref_text(self.ui_pref).replace("界面大小 ", "")
-            self.menu.input_text = "触屏" if self.touch.enabled else "电脑"
+            self.menu.input_text = self.touch.mode_text
             act = None
             if event.type == pygame.KEYDOWN:
                 act = self.menu.handle_key(event.key)
@@ -697,6 +702,32 @@ class GameWorld:
         if mouse_pos[1] < edge_margin: self.camera.move_by(0, -v)
         elif mouse_pos[1] > screen_h - edge_margin: self.camera.move_by(0, v)
 
+    # ---- 存档（core/savegame.py：种子 + 指令序列）----
+    def can_save(self):
+        return self.num_players <= 1 and self.cmd_log is not None
+
+    def _open_saves(self):
+        from core import savegame
+        self.menu.page = "saves"
+        self.menu.save_panel.slots = savegame.list_slots()
+        self.menu.save_panel.can_save = self.can_save()
+        self.menu.save_panel.msg = ""
+
+    def save_game(self, slot=None, quiet=False):
+        """存到槽位（默认当前槽）。成功返回 True；联机中不能存。"""
+        from core import savegame
+        slot = slot or self.save_slot
+        if not self.can_save():
+            if not quiet: self.toast("联机中无法存档")
+            return False
+        ok = savegame.write(slot, savegame.snapshot(self))
+        if slot != "auto" and ok:
+            self.save_slot = slot
+        self.autosave_turn = self.turn
+        if not quiet:
+            self.toast(f"已存档：{savegame.SLOT_NAMES.get(slot, slot)}" if ok else "存档失败（磁盘写入出错）")
+        return ok
+
     def _menu_action(self, act):
         if act == "resume":
             self.menu.close()
@@ -708,6 +739,14 @@ class GameWorld:
             self.touch.toggle()                 # 电脑 ↔ 触屏；菜单保持打开
         elif act == "settings":
             self.menu.page = "settings"
+        elif act == "saves":
+            self._open_saves()
+        elif act.startswith("save:"):
+            self.save_game(act[5:])
+            self._open_saves()
+        elif act.startswith("load:"):
+            self.app_request = act            # 由 main 重新开局并快进
+            self.menu.close()
         elif act in ("mine", "mine_cnt_minus", "mine_cnt_plus"):
             from systems.minefield import STEP
             mf = self.minefield
@@ -746,6 +785,8 @@ class GameWorld:
             else:
                 self.clear_selection()
             return
+        if event.key == pygame.K_F5:
+            self.save_game(); return
         if event.key == pygame.K_h:
             self.show_help = not self.show_help; return
         if event.key == pygame.K_j:
@@ -1079,6 +1120,8 @@ class GameWorld:
     def tick_ui(self, dt_raw):
         if self.toast_timer > 0:
             self.toast_timer -= dt_raw
+        if self.can_save() and self.game_speed > 0 and self.turn - self.autosave_turn >= 10800:
+            self.save_game("auto", quiet=True)               # 约每 3 分钟自动存一次
         if self.warning_timer > 0:
             self.warning_timer -= dt_raw
         else:
@@ -1268,517 +1311,7 @@ class GameWorld:
         self.room_mgr.update(dt)
         self.zones.update(self)
         self.minefield.update(self)
-
-        for c in self.colonists:
-            c.update_needs(dt, self.game_time)
-            c.check_urgent_needs(self.world, self.items, self.stockpiles, self.buildings)
-            # 建造锁小人优先接回原建造任务
-            if c.build_lock is not None:
-                c._retry_build(self.world, self.buildings, self.items, self.stockpiles)
-            c.update(dt, self.world, self.items, self.stockpiles, self.buildings,
-                     self.enemies, self.game_time, self.research_mgr)
-
-        for e in self.enemies:
-            e.update(dt, self.world, self.colonists, self.buildings)
-        for a in self.animals:
-            a.update(dt, self.world, self.colonists)
-        self.quests.animals_killed += sum(1 for a in self.animals if a.hp <= 0)
-        self.animals = [a for a in self.animals if a.hp > 0]
-
-        self.animal_respawn_timer -= dt
-        if self.animal_respawn_timer <= 0 and len(self.animals) < self.MAX_ANIMALS:
-            self.animal_respawn_timer = 15.0
-            for _ in range(20):
-                ax, ay = self.rng.randint(5, MAP_WIDTH - 5), self.rng.randint(5, MAP_HEIGHT - 5)
-                if self.world.is_walkable(ax, ay):
-                    is_safe = True
-                    for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
-                        if not self.world.is_walkable(ax + dx, ay + dy):
-                            is_safe = False; break
-                    if is_safe:
-                        self.animals.append(Animal(ax, ay, pick_species(self.rng), ctx=self.ctx))
-                        break
-
-        self.meteor_timer -= dt
-        if self.meteor_timer <= 0:
-            self.meteor_timer = self.game_time.day_length_sec * self.rng.uniform(3.0, 5.0)
-            self._spawn_meteor()
-
-        self.trade.update(self, dt)
-
-        self.herd_timer -= dt
-        if self.herd_timer <= 0:
-            self.herd_timer = self.game_time.day_length_sec * self.rng.uniform(2.5, 4.5)
-            self._spawn_herd()
-
-        self.enemy_invasion_timer -= dt
-        if self.enemy_invasion_timer <= 0:
-            self.enemy_invasion_timer = self.game_time.day_length_sec * 3
-            self._spawn_wave()
-
-        # 每个 tick 都消费 recent_shot（一帧可能跑多个 tick，留到渲染时再取会丢弹道）
-        for c in self.colonists:
-            if c.recent_shot is not None:
-                kind, x1, y1, x2, y2, color = c.recent_shot
-                if kind == "shot": self.effects.append(Shot(x1, y1, x2, y2, color))
-                else: self.effects.append(MeleeHit(x2, y2, color))
-                self.sfx(weapon_sound(c.weapon_key, kind), x1, y1)
-                c.recent_shot = None
-        for e in self.enemies:
-            if e.recent_shot is not None:
-                kind, x1, y1, x2, y2, color = e.recent_shot
-                if kind == "shot": self.effects.append(Shot(x1, y1, x2, y2, color))
-                else: self.effects.append(MeleeHit(x2, y2, color))
-                self.sfx(weapon_sound(e.weapon_key, kind), x1, y1)
-                e.recent_shot = None
-
-        for c in self.colonists:
-            if c.hp <= 0:
-                self.log.add(f"{c.name} 倒下了！", (255, 80, 80))
-                self.sfx("colonist_down")
-                c._release_job()      # 否则他占着的柜子/工作台/蓝图会永远被占用
-                c.queue.clear()
-                if c.bed_tile is not None:
-                    b = self.buildings.get_building_at(c.bed_tile[0], c.bed_tile[1])
-                    if b and b.occupied_by == c.id:
-                        b.occupied_by = None
-        self.colonists = [c for c in self.colonists if c.hp > 0]
-
-        for e in self.enemies:
-            if e.hp <= 0:
-                self.log.add(f"{e.name} 被击杀", (100, 255, 100))
-                self.quests.enemies_killed += 1
-                self.sfx("enemy_down", e.x, e.y)
-        self.enemies = [e for e in self.enemies if e.hp > 0]
-        self.quests.update(self)
-        nb = len(self.buildings.buildings)
-        if nb > self._nb_prev: self.sfx("build_done")
-        self._nb_prev = nb
-        nr = len(self.world.resource_hp)
-        if nr < self._res_prev and not self._res_sound_seen:
-            self.sfx("harvest_done")                 # 没有专属音效的资源被采完（小人采集走 colonist 里的分类音效）
-        self._res_prev, self._res_sound_seen = nr, False
-
-    def draw(self, surface, dt_raw):
-        screen_w, screen_h = surface.get_size()
-        self._update_ui_scale(screen_w, screen_h)
-        mouse_pos = self._mouse()
-        lmouse = self._L(mouse_pos)
-
-        surface.fill(BLACK)
-        self.world.draw(surface, self.camera)
-        self.minefield.draw_ground(surface, self.camera, self)
-        vx1, vy1, vx2, vy2 = self.camera.view_tiles()
-        for (tx, ty) in self.ctx.designated_harvests:
-            if tx < vx1 or tx > vx2 or ty < vy1 or ty > vy2: continue
-            sx, sy = self.camera.world_to_screen(tx * TILE_SIZE, ty * TILE_SIZE)
-            pygame.draw.rect(surface, (180, 220, 100),
-                             (sx + 4, sy + 4, TILE_SIZE - 8, TILE_SIZE - 8), 2, border_radius=4)
-            txt = self.font_small.render("采", True, (180, 220, 100))
-            surface.blit(txt, (sx + TILE_SIZE // 2 - txt.get_width() // 2,
-                               sy + TILE_SIZE // 2 - txt.get_height() // 2))
-
-        self._draw_zones(surface)
-        self.stockpiles.draw(surface, self.camera)
-        self.farms.draw(surface, self.camera)
-        self.buildings.draw_layer(surface, self.camera, self.font_small, 0)
-        self.items.draw(surface, self.camera, self.font)
-        self.buildings.draw_layer(surface, self.camera, self.font_small, 1)
-        self.minefield.draw_marks(surface, self.camera, self.font, self)
-
-        for a in self.animals:
-            a.draw(surface, self.camera, self.font)
-            if getattr(a, "is_hunted", False):
-                sx, sy = self.camera.world_to_screen(a.x, a.y)
-                pygame.draw.circle(surface, (255, 60, 60), (int(sx), int(sy)), a.radius + 6, 2)
-                txt = self.font_small.render("猎物", True, (255, 60, 60))
-                bg = pygame.Surface((txt.get_width() + 4, txt.get_height() + 2), pygame.SRCALPHA)
-                bg.fill((0, 0, 0, 150))
-                surface.blit(bg, (sx - txt.get_width() // 2 - 2, sy - a.radius - 26))
-                surface.blit(txt, (sx - txt.get_width() // 2, sy - a.radius - 25))
-
-        if self.selected_building:
-            sx, sy = self.camera.world_to_screen(self.selected_building.tx * TILE_SIZE,
-                                                 self.selected_building.ty * TILE_SIZE)
-            rect = pygame.Rect(sx, sy, TILE_SIZE * self.selected_building.w,
-                               TILE_SIZE * self.selected_building.h)
-            pygame.draw.rect(surface, (255, 255, 255), rect, 2)
-
-        if self.selected_item_stack:
-            sx, sy = self.camera.world_to_screen(self.selected_item_stack.x, self.selected_item_stack.y)
-            pygame.draw.circle(surface, (255, 255, 255), (int(sx), int(sy)), TILE_SIZE // 2, 2)
-
-        if self.mode in ("stockpile", "build", "deconstruct", "farm", "harvest_area",
-                         "hunt_area") and self.drag_start and self.drag_end:
-            x1, y1 = self.drag_start
-            x2, y2 = self.drag_end
-            tx1, tx2 = min(x1, x2), max(x1, x2)
-            ty1, ty2 = min(y1, y2), max(y1, y2)
-            for ty in range(ty1, ty2 + 1):
-                for tx in range(tx1, tx2 + 1):
-                    sx, sy = self.camera.world_to_screen(tx * TILE_SIZE, ty * TILE_SIZE)
-                    s = pygame.Surface((TILE_SIZE, TILE_SIZE), pygame.SRCALPHA)
-                    if self.mode == "stockpile": s.fill((80, 140, 220, 80))
-                    elif self.mode == "build": s.fill((100, 200, 100, 100))
-                    elif self.mode == "farm":
-                        s.fill((220, 80, 60, 100) if self.farm_erase else (60, 180, 60, 100))
-                    elif self.mode == "harvest_area": s.fill((180, 220, 100, 80))
-                    elif self.mode == "hunt_area": s.fill((220, 100, 150, 80))
-                    else: s.fill((255, 50, 50, 80))
-                    surface.blit(s, (sx, sy))
-                    pygame.draw.rect(surface, (255, 255, 255), (sx, sy, TILE_SIZE, TILE_SIZE), 1)
-
-        if self.show_beauty:
-            for rid, (cx, cy) in self.room_mgr.room_centers.items():
-                beauty = self.room_mgr.room_beauty.get(rid, 0)
-                sx, sy = self.camera.world_to_screen(cx * TILE_SIZE + TILE_SIZE / 2,
-                                                      cy * TILE_SIZE + TILE_SIZE / 2)
-                txt = self.font_big.render(f"美:{beauty}", True, (255, 100, 255))
-                bg = pygame.Surface((txt.get_width() + 4, txt.get_height() + 4), pygame.SRCALPHA)
-                bg.fill((0, 0, 0, 150))
-                surface.blit(bg, (sx - txt.get_width() // 2 - 2, sy - txt.get_height() // 2 - 2))
-                surface.blit(txt, (sx - txt.get_width() // 2, sy - txt.get_height() // 2))
-
-        bottom_h = self.get_bottom_ui_height()
-        if self.mode == "build" and self.current_build_kind and self.current_build_mat and not self.drag_start:
-            if lmouse[1] < self.ui_h - bottom_h:                     # 鼠标在底部界面上时不画建造预览
-                tx, ty = self.camera.screen_to_tile(*mouse_pos)
-                if self.buildings.can_place(self.world, tx, ty,
-                                            self.current_build_kind, self.current_build_mat,
-                                            self.build_rotation):
-                    w, h = (BUILDING_DEFS[self.current_build_kind]["w"],
-                            BUILDING_DEFS[self.current_build_kind]["h"])
-                    if self.build_rotation % 2 == 1: w, h = h, w
-                    sx, sy = self.camera.world_to_screen(tx * TILE_SIZE, ty * TILE_SIZE)
-                    s = pygame.Surface((TILE_SIZE * w, TILE_SIZE * h), pygame.SRCALPHA)
-                    s.fill((100, 200, 100, 100))
-                    surface.blit(s, (sx, sy))
-                    pygame.draw.rect(surface, (255, 255, 255), (sx, sy, TILE_SIZE * w, TILE_SIZE * h), 1)
-
-        for c in self.colonists:
-            if c.selected: c.draw_path(surface, self.camera, self.world)
-        for c in self.colonists:
-            c.draw(surface, self.camera, self.font)
-            if self.num_players > 1 and c.hp > 0:
-                self._draw_owner_mark(surface, c)
-        for e in self.enemies: e.draw(surface, self.camera, self.font)
-        for ef in self.effects: ef.draw(surface, self.camera)
-        self.selection.draw(surface, self.camera)
-
-        light = self.game_time.get_light_level()
-        if light < 1.0:
-            shade = pygame.Surface((screen_w, screen_h))
-            shade.fill((0, 0, 30))
-            shade.set_alpha(int((1.0 - light) * 160))
-            surface.blit(shade, (0, 0))
-
-        self._draw_weather(surface, screen_w, screen_h)
-
-        # ---- 界面：画在逻辑尺寸画布上再缩放叠加（缩放为 1.0 时直接画在屏幕上）----
-        ui = self.ui_layer.begin(surface, self.ui_scale)
-        self._draw_ui(ui, self.ui_w, self.ui_h)
-        self.ui_layer.end(surface)
-
-    def _check_achievements(self):
-        """每隔一小段时间判定一次成就（只读模拟状态；解锁记录存本机，不进哈希）。"""
-        if getattr(self, "_booting", True) or self.game_time.tick % self.achievements.CHECK_EVERY:
-            return
-        self.achievements.update(self)
-        from systems.achievements import BY_ID
-        for aid in self.achievements.pop_new():
-            a = BY_ID[aid]
-            self.log.add(f"成就解锁：{a[2]} —— {a[3]}", (255, 220, 120))
-            self.toast(f"★ 成就解锁：{a[2]}", 3.0)
-            try:
-                self.audio.play("quest_done")
-            except Exception:                                  # noqa: BLE001
-                pass
-
-    def _draw_mine_over(self, surface, w, h):
-        """踩雷后的结算：地图上显示所有地雷（见 Minefield.draw），这里叠一条横幅。"""
-        mf = self.minefield
-        if not (mf.enabled and mf.over):
-            return
-        band = pygame.Surface((w, 110), pygame.SRCALPHA)
-        band.fill((60, 0, 0, 200))
-        y = h // 2 - 80
-        surface.blit(band, (0, y))
-        t = self.font_big.render("游戏结束：踩到了地雷！", True, (255, 120, 120))
-        surface.blit(t, (w // 2 - t.get_width() // 2, y + 16))
-        t2 = self.font.render(f"本局存活 {self.game_time.time_str()}　按 M 打开菜单：返回主菜单，或把扫雷模式关/开一次重新布雷继续", True, (240, 220, 220))
-        surface.blit(t2, (w // 2 - t2.get_width() // 2, y + 62))
-
-    def _draw_weather(self, surface, w, h):
-        """雨/雪粒子与季节色调（只影响画面，不影响模拟）。"""
-        k = self.weather.kind
-        tints = {"春": (120, 200, 120, 14), "夏": (255, 220, 120, 14), "秋": (230, 140, 60, 22), "冬": (190, 210, 255, 28)}
-        t = tints[self.weather.season]
-        ov = pygame.Surface((w, h), pygame.SRCALPHA)
-        ov.fill(t)
-        if k in ("rain", "storm"):
-            gl = pygame.Surface((w, h), pygame.SRCALPHA)
-            gl.fill((40, 50, 70, 50 if k == "rain" else 90))
-            surface.blit(gl, (0, 0))
-        surface.blit(ov, (0, 0))
-        if k == "clear":
-            return
-        n = {"rain": 90, "storm": 190, "snow": 80}[k]
-        tk = self.game_time.tick
-        for i in range(n):
-            x = (i * 977 + (tk * (3 if k == "snow" else 9) if k != "snow" else 0)) % w
-            if k == "snow":
-                y = (i * 631 + tk * 2) % h
-                x = (i * 977 + int(8 * __import__("math").sin((tk + i * 13) / 40.0))) % w
-                pygame.draw.circle(surface, (245, 248, 255), (int(x), int(y)), 2)
-            else:
-                y = (i * 631 + tk * 14) % h
-                pygame.draw.line(surface, (160, 180, 220), (int(x), int(y)), (int(x) - 3, int(y) + 9), 1)
-
-    def _draw_ui(self, surface, screen_w, screen_h):
-        """所有界面元素。surface / screen_w / screen_h 都是界面逻辑尺寸下的。"""
-        speed_text = "暂停" if self.game_speed == 0 else f"{int(self.game_speed)}x"
-        info = (f"{self.game_time.time_str()} {self.weather.label()} | 速度 {speed_text} | 殖民者 {len(self.colonists)} | "
-                f"敌人 {len(self.enemies)} | 动物 {len(self.animals)}")
-        surface.blit(self.font_big.render(info, True, WHITE), (10, 10))
-        if self.player_profiles:
-            self._draw_player_bar(surface)
-        if self.net_status:
-            ns = self.font.render(self.net_status, True, (255, 220, 120))
-            surface.blit(ns, (surface.get_width() - ns.get_width() - 12, 12))
-
-        totals = self.get_totals()
-        y0 = 10
-        for kind, amt in totals.items():
-            d = ITEM_DEFS.get(kind, {"name": kind})
-            surf = self.font_big.render(f"{d['name']}: {amt}", True, (255, 240, 180))
-            surface.blit(surf, (screen_w - surf.get_width() - 10, y0))
-            y0 += 24
-
-        self.log.draw(surface, self.font, screen_w, screen_h)
-        self.minimap.draw(surface, self, y0 + 4)
-        self._draw_zone_bar(surface, screen_w)
-
-        if self.mode == "build":
-            self.build_menu.draw(surface, screen_w, screen_h, screen_h - self.toolbar.height,
-                                 self.current_build_kind, self.current_build_mat, totals,
-                                 self.research_mgr, self.build_rotation)
-        elif self.mode == "farm":
-            self.farm_menu.draw(surface, screen_w, screen_h, screen_h - self.toolbar.height,
-                                self.current_crop, self.farm_erase, self.research_mgr)
-        elif self.mode == "research":
-            self.research_menu.draw(surface, screen_w, screen_h, self.research_mgr)
-        elif self.mode == "quests":
-            self.quest_menu.draw(surface, screen_w, screen_h, self)
-        elif self.mode == "trade":
-            self.trade_menu.draw(surface, screen_w, screen_h, self)
-        elif self.mode == "achievements":
-            self.achievement_menu.draw(surface, screen_w, screen_h, self)
-        elif self.mode == "music":
-            self.music_panel.draw(surface, screen_w, screen_h, self.audio)
-
-        self.toolbar.show_flag = self.minefield.enabled
-        self.toolbar.draw(surface, screen_w, screen_h, self.mode)
-
-        selected_cols = self.selected_colonists()
-        if selected_cols:
-            self._place_hud()
-            self.hud.draw(surface, self.colonists, selected_cols, self.camera)
-        elif self.selected_building:
-            self.bhud.draw(surface, self.selected_building, totals, self.research_mgr)
-        elif self.selected_stockpile:
-            self.shud.draw(surface)
-        elif self.selected_item_stack:
-            self.ihud.draw(surface, self.buildings)
-
-        if self.warning_timer > 0:
-            self.warning_timer -= dt_raw
-        else:
-            attacked = [c for c in self.colonists if c.hp > 0 and c.hit_flash > 0.1]
-            if attacked:
-                names = ", ".join([c.name for c in attacked[:3]])
-                if len(attacked) > 3: names += "..."
-                self.warning_text = f"警告: {names} 正在遭受攻击！"
-                self.warning_timer = 2.0
-
-        # —— 以下原本在 step() 末尾：纯 UI / 渲染状态，用真实帧时间，不属于模拟 ——
-        # 选中对象失效时清掉选择
-        if self.selected_building:
-            if hasattr(self.selected_building, "work_done"):
-                if (self.selected_building.tx, self.selected_building.ty,
-                    self.selected_building.layer) not in self.buildings.blueprints:
-                    self.selected_building = None
-            else:
-                if (self.selected_building.tx, self.selected_building.ty,
-                    self.selected_building.layer) not in self.buildings.buildings:
-                    self.selected_building = None
-        if self.selected_item_stack:
-            if self.selected_item_stack.amount <= 0 or \
-               self.selected_item_stack not in self.items.stacks.values():
-                self.selected_item_stack = None
-
-        # 特效淡出、战斗日志淡出：渲染用，走真实时间
-        self.effects = [ef for ef in self.effects if ef.update(dt_raw)]
-        self.log.update(dt_raw)
-
-    def state_hash(self):
-        """整个模拟状态的短哈希：联机时两端定期比对，不一致即分叉。"""
-        from core.state_hash import world_hash
-        return world_hash(self)
-
-    def state_sections(self):
-        """分区摘要，用来定位分叉发生在哪一块（小人/动物/物品……）。"""
-        from core.state_hash import world_sections
-        return world_sections(self)
-
-    def sim_step(self):
-        """推进一个回合：先执行本回合到期的玩家指令；若没有暂停，再推进世界一个 tick。
-        固定步长 TICK_DT，与帧率、倍速、渲染完全无关。
-        由 main 的累加器循环（单机）或 net.session（联机）调用。"""
-        self.flush_commands()
-        if self.game_speed > 0 and not self.minefield.over:      # 踩雷后世界冻结
-            self._world_step()
-        self._check_achievements()
-        self.turn += 1
-
-    # ---- 敌人入侵：数量/装备规则 ----
-    SOLO_ENEMY_CAP = 3
-    WAVE_WEAPONS = [
-        ["fist", "club"],            # 威胁 0
-        ["club", "spear"],           # 1
-        ["spear", "axe"],            # 2
-        ["axe", "pistol"],           # 3
-        ["pistol", "longsword"],     # 4
-        ["longsword", "rifle"],      # 5
-        ["rifle", "machete"],        # 6
-        ["machete", "shotgun", "war_hammer"],   # 7
-        ["shotgun", "smg", "war_hammer"],       # 8
-        ["smg", "sniper", "shotgun"],           # 9+
-    ]
-
-    def enemy_cap(self):
-        """单波敌人数上限：联机=玩家总数；单人=3（装备另行削弱）。"""
-        return max(1, self.num_players) if self.num_players > 1 else self.SOLO_ENEMY_CAP
-
-    INITIAL_ANIMALS = 40
-    MAX_ANIMALS_CAP = 55
-    METEOR_MIN_DIST = 40            # 陨石落点距任何小人至少这么多格（取不到就取"最远的候选点"）
-
-    def _spawn_meteor(self):
-        """陨石坠落：在远离所有小人的地方生成一堆陨石（铁矿 + 石头）。只用 self.rng，两端一致。"""
-        from world.world import T_METEOR, WALKABLE, RESOURCE_MAX_HP
-        pts = [c.current_tile() for c in self.colonists if c.hp > 0] or [(MAP_WIDTH // 2, MAP_HEIGHT // 2)]
-        best, bd = None, -1
-        for _ in range(60):
-            tx, ty = self.rng.randint(10, MAP_WIDTH - 10), self.rng.randint(10, MAP_HEIGHT - 10)
-            if self.world.get(tx, ty) not in WALKABLE: continue
-            d = min(abs(tx - px) + abs(ty - py) for px, py in pts)
-            if d > bd: best, bd = (tx, ty), d
-            if d >= self.METEOR_MIN_DIST * 1.5: break
-        if best is None:
-            self.meteor_timer = self.game_time.day_length_sec * 0.5
-            return
-        cx, cy = best
-        n = 0
-        for y in range(cy - 2, cy + 3):
-            for x in range(cx - 2, cx + 3):
-                if self.world.get(x, y) not in WALKABLE: continue
-                if self.buildings.get_building_at(x, y) is not None: continue
-                dd = (x - cx) ** 2 + (y - cy) ** 2
-                if dd == 0 or (dd <= 5 and self.rng.random() < 0.75) or (dd <= 8 and self.rng.random() < 0.3):
-                    self.world.tiles[y][x] = T_METEOR
-                    self.world.resource_hp[(x, y)] = RESOURCE_MAX_HP[T_METEOR]
-                    n += 1
-        self.meteors_spawned += 1
-        mx = sum(p[0] for p in pts) / len(pts); my = sum(p[1] for p in pts) / len(pts)
-        ns = "北" if cy < my - 8 else "南" if cy > my + 8 else ""
-        ew = "西" if cx < mx - 8 else "东" if cx > mx + 8 else ""
-        msg = f"陨石坠落！在殖民地{ns}{ew or ''}方 ({cx},{cy}) 附近形成了陨石堆（需要镐才能采集）"
-        self.log.add(msg, (255, 180, 80))
-        self.warning_text = msg
-        self.sfx("meteor")
-        self.warning_timer = 4.0
-
-    def _spawn_herd(self):
-        """兽群迁徙：一群同种动物从地图边缘出现，给猎人送肉送皮。只用 self.rng。"""
-        from entities.animal import SPECIES
-        species = self.rng.choice(["rabbit", "deer", "sheep", "chicken", "boar", "fox", "deer", "sheep", "cow", "cow", "goose", "pig"])
-        want = self.rng.randint(5, 8)
-        side = self.rng.choice(["北", "南", "西", "东"])
-        for _try in range(40):
-            if side in ("北", "南"):
-                bx, by = self.rng.randint(8, MAP_WIDTH - 9), (5 if side == "北" else MAP_HEIGHT - 6)
-            else:
-                bx, by = (5 if side == "西" else MAP_WIDTH - 6), self.rng.randint(8, MAP_HEIGHT - 9)
-            if self.world.is_walkable(bx, by): break
-        else:
-            return
-        n = 0
-        for _ in range(want * 6):
-            if n >= want: break
-            x, y = bx + self.rng.randint(-3, 3), by + self.rng.randint(-3, 3)
-            if self.world.is_walkable(x, y):
-                self.animals.append(Animal(x, y, species, ctx=self.ctx)); n += 1
-        if n:
-            self.herds_spawned += 1
-            self.log.add(f"兽群迁徙：{n} 只{SPECIES[species]['name']}出现在地图{side}侧（适合狩猎）", (200, 230, 150))
-
-    def threat_level(self):
-        lvl = (self.game_time.day - 1) // 2 + self.waves_spawned
-        if self.num_players <= 1:
-            lvl -= 1                      # 单人：武器更弱
-        return max(0, lvl)
-
-    def _spawn_wave(self):
-        """实际生成一波敌人；只按"真正生成成功"的数量播报。"""
-        if self.rng.random() >= 0.5:
-            return
-        lvl = self.threat_level()
-        cap = self.enemy_cap()
-        cap_by_level = min(cap, 1 + lvl // 2)
-        want = self.rng.randint(max(1, cap_by_level - 1), cap_by_level)
-        pool = self.WAVE_WEAPONS[min(lvl, len(self.WAVE_WEAPONS) - 1)]
-        spawned = 0
-        for _ in range(want):
-            for _try in range(30):          # 边缘出生点可能不可走，多试几次
-                side = self.rng.randint(0, 3)
-                if side == 0:
-                    ex, ey = self.rng.randint(5, MAP_WIDTH - 5), 5
-                elif side == 1:
-                    ex, ey = self.rng.randint(5, MAP_WIDTH - 5), MAP_HEIGHT - 5
-                elif side == 2:
-                    ex, ey = 5, self.rng.randint(5, MAP_HEIGHT - 5)
-                else:
-                    ex, ey = MAP_WIDTH - 5, self.rng.randint(5, MAP_HEIGHT - 5)
-                if self.world.is_walkable(ex, ey):
-                    self.enemies.append(Enemy(ex, ey, self.rng.choice(pool), ctx=self.ctx))
-                    spawned += 1
-                    break
-        if spawned == 0:
-            self.enemy_invasion_timer = self.game_time.day_length_sec * 0.25   # 没生成成功：不报警，稍后重试
-            return
-        self.waves_spawned += 1
-        msg = f"警告：发现 {spawned} 名敌人入侵！"
-        self.log.add(msg, (255, 50, 50))
-        self.warning_text = msg
-        self.sfx("alarm")
-        self.warning_timer = 3.0
-
-    def _world_step(self):
-        """推进世界恰好一个 tick（纯模拟）。"""
-        dt = TICK_DT
-
-        self.game_time.update()
-        self.weather.update(self)
-        if self.weather.announce:
-            from systems.weather import WEATHER_NAMES
-            k, self.weather.announce = self.weather.announce, None
-            if not getattr(self, "_booting", False):
-                self.log.add(f"天气变化：{self.weather.season}季 · {WEATHER_NAMES[k]}", (170, 200, 240))
-        self.farms.growth_mult = self.weather.growth_mult()
-        self.farms.update(dt)
-        self.room_mgr.update(dt)
-        self.zones.update(self)
-        self.minefield.update(self)
+        self.health.update(self)
 
         for c in self.colonists:
             c.update_needs(dt, self.game_time)
@@ -2127,7 +1660,7 @@ class GameWorld:
                 "R : 建造时旋转 / 开启科技树   |   G : 采集区   |   V : 狩猎区",
                 "Q : 支线任务面板   |   P : 音乐 / 歌单面板",
                 "H / Esc : 打开/关闭此帮助面板   |   F1 : 新手教程   |   M : 游戏菜单",
-                "F11 : 切换全屏模式",
+                "F11 : 切换全屏模式   |   F5 : 快速存档（M 菜单里可存读档）",
                 "Ctrl + / Ctrl - : 放大 / 缩小界面（Ctrl 0 复位）",
                 "T : 切换 房间美观度 透视"
             ]
@@ -2137,7 +1670,7 @@ class GameWorld:
             surface.blit(help_surf, (screen_w // 2 - 300, screen_h // 2 - 240))
 
         self.menu.ui_pref_text = pref_text(self.ui_pref).replace("界面大小 ", "")
-        self.menu.input_text = "触屏" if self.touch.enabled else "电脑"
+        self.menu.input_text = self.touch.mode_text
         self.menu.mine_on, self.menu.mine_count = self.minefield.enabled, self.minefield.count
         if self.mode == "mine_flag" and not self.minefield.enabled:
             self.mode = None

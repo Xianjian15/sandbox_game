@@ -17,12 +17,14 @@ from core.profile import Profile, sanitize_name
 from core import ui_scale as uis
 from core.audio import AudioManager, NullAudio
 from ui.settings_panel import SettingsPanel
+from core import savegame
 
-UI_STATE = {"pref": uis.DEFAULT_PREF}        # 玩家的界面大小偏好（Ctrl +/- 调整，存 ui.json）
+UI_STATE = {"pref": uis.DEFAULT_PREF, "board": False}        # 玩家的界面大小偏好（Ctrl +/- 调整，存 ui.json）
 _MSG_LAYER = uis.UiLayer(alpha=False)
 _CONFIRM_LAYER = uis.UiLayer(alpha=True)
 
 
+FORCE_BOARD = False
 FORCE_TOUCH = is_android()       # 安卓上默认触屏操作模式（仍可在游戏菜单 M 里切换）
 AUDIO = NullAudio()            # main() 里换成真正的 AudioManager
 
@@ -45,17 +47,29 @@ def _enable_dpi_awareness():
 def _load_input_mode():
     try:
         with open(data_file("input.json"), "r", encoding="utf-8") as f:
-            return json.load(f).get("mode") == "touch"
+            mode = json.load(f).get("mode")
+        return mode if mode in ("pc", "touch", "board") else "pc"
     except Exception:                                                    # noqa: BLE001
-        return False
+        return "pc"
 
 
-def _save_input_mode(touch_on):
+def _save_input_mode(mode):
+    if mode is True: mode = "touch"
+    elif mode is False: mode = "pc"
+    UI_STATE["board"] = mode == "board"
     try:
         with open(data_file("input.json"), "w", encoding="utf-8") as f:
-            json.dump({"mode": "touch" if touch_on else "pc"}, f)
+            json.dump({"mode": mode}, f)
     except Exception:                                                    # noqa: BLE001
         pass
+
+
+def _startup_input_mode():
+    """启动时的操作模式：命令行 --board / --touch 优先，其次安卓默认触屏，最后是上次保存的。"""
+    if FORCE_BOARD: return "board"
+    saved = _load_input_mode()
+    if saved != "pc": return saved
+    return "touch" if FORCE_TOUCH else "pc"
 
 
 def change_ui_pref(delta):
@@ -78,12 +92,13 @@ def parse_args():
     ap.add_argument("--name", metavar="用户名", help="（命令行直连时）临时使用的用户名；平时在菜单「个人资料」里设置")
     ap.add_argument("--delay", type=int, default=4, help="联机输入延迟（回合数，默认 4；网络差就调大）")
     ap.add_argument("--seed", type=int, default=42, help="（主机）地图/随机种子")
+    ap.add_argument("--board", action="store_true", help="智慧黑板模式（大屏：界面自动放大、更大的按钮、兼容红外黑板；平时在游戏菜单 M 里切换，会被记住）")
     ap.add_argument("--touch", action="store_true", help="强制使用触屏操作模式（平时在游戏菜单 M 里切换，会被记住）")
     return ap.parse_args()
 
 
 def show_message(screen, font, lines):
-    scale = uis.compute_scale(*screen.get_size(), UI_STATE["pref"])
+    scale = uis.compute_scale(*screen.get_size(), UI_STATE["pref"], UI_STATE["board"])
     ui = _MSG_LAYER.begin(screen, scale)               # 文字随窗口大小缩放
     ui.fill((20, 20, 25))
     y = ui.get_height() // 2 - 20 * len(lines) // 2
@@ -134,9 +149,10 @@ def run_settings(screen, fonts, clock):
     panel.audio = AUDIO
     panel.has_fullscreen = False
     layer = uis.UiLayer(alpha=False)
-    touch_on = _load_input_mode() or FORCE_TOUCH
+    mode = _startup_input_mode()
+    UI_STATE["board"] = mode == "board"
     while True:
-        scale = uis.compute_scale(*screen.get_size(), UI_STATE["pref"])
+        scale = uis.compute_scale(*screen.get_size(), UI_STATE["pref"], UI_STATE["board"])
         w, h = uis.logical_size(*screen.get_size(), scale)
         for event in pygame.event.get():
             act = None
@@ -160,13 +176,13 @@ def run_settings(screen, fonts, clock):
             if act == "back":
                 return "back"
             elif act == "input":
-                touch_on = not touch_on
-                _save_input_mode(touch_on)
+                mode = {"pc": "touch", "touch": "board", "board": "pc"}[mode]
+                _save_input_mode(mode)
             elif act in ("ui_plus", "ui_minus"):
                 change_ui_pref(1 if act == "ui_plus" else -1)
-        panel.input_text = "触屏" if touch_on else "电脑"
+        panel.input_text = {"pc": "电脑", "touch": "触屏", "board": "黑板"}[mode]
         panel.ui_text = uis.pref_text(UI_STATE["pref"]).replace("界面大小 ", "")
-        surf = layer.begin(screen, uis.compute_scale(*screen.get_size(), UI_STATE["pref"]))
+        surf = layer.begin(screen, uis.compute_scale(*screen.get_size(), UI_STATE["pref"], UI_STATE["board"]))
         surf.fill((16, 18, 24))
         panel.draw(surf, *surf.get_size(), fonts["normal"], fonts["big"])
         layer.end(screen)
@@ -175,7 +191,38 @@ def run_settings(screen, fonts, clock):
         clock.tick(30)
 
 
-def play(screen, clock, fonts, session, seed, show_tutorial=False, profile=None):
+def restore_save(screen, clock, fonts, game, data):
+    """读档：把存档快进还原（显示进度条）。返回 "ok" / "quit" / 错误文字。"""
+    rp = savegame.Replayer(game, data)
+    t0 = pygame.time.get_ticks()
+    while not rp.done:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return "quit"
+        rp.step(0.05)
+        screen_w, screen_h = screen.get_size()
+        screen.fill((16, 18, 24))
+        t = fonts["big"].render("正在读取存档，还原殖民地…", True, (220, 225, 235))
+        screen.blit(t, (screen_w // 2 - t.get_width() // 2, screen_h // 2 - 50))
+        bw = min(480, screen_w - 80)
+        bx, by = screen_w // 2 - bw // 2, screen_h // 2
+        pygame.draw.rect(screen, (50, 54, 66), (bx, by, bw, 18), border_radius=9)
+        pygame.draw.rect(screen, (100, 170, 230), (bx, by, int(bw * rp.progress), 18), border_radius=9)
+        pct = fonts["normal"].render(f"{int(rp.progress * 100)}%   第 {game.game_time.day} 天", True, (160, 166, 180))
+        screen.blit(pct, (screen_w // 2 - pct.get_width() // 2, by + 30))
+        pygame.display.flip()
+        clock.tick(60)
+    if rp.error:
+        return "存档无法还原：" + rp.error
+    cam = data.get("cam")
+    if cam:
+        game.camera.x, game.camera.y = cam
+        game.camera._clamp()
+    game.autosave_turn = game.turn
+    return "ok"
+
+
+def play(screen, clock, fonts, session, seed, show_tutorial=False, profile=None, load_slot=None):
     """开一局游戏（单机或联机），直到玩家关窗口或选择返回主菜单。返回 ("quit"/"menu", screen)。"""
     font, font_big, font_small, font_warn = fonts["normal"], fonts["big"], fonts["small"], fonts["warn"]
     if session is not None:
@@ -187,17 +234,32 @@ def play(screen, clock, fonts, session, seed, show_tutorial=False, profile=None)
         session.attach(game)
         game.set_profiles(session.roster)          # 顶部玩家栏 + 小人头顶的用户名
     else:
-        game = GameWorld(font, font_big, font_small, font_warn, INIT_W, INIT_H, seed=seed)
-        if profile is not None:
+        data = savegame.read(load_slot) if load_slot else None
+        if data is not None and data.get("version") != GAME_VERSION:
+            data = None
+        game = GameWorld(font, font_big, font_small, font_warn, INIT_W, INIT_H,
+                         seed=data["seed"] if data else seed, map_seed=data.get("map_seed") if data else None)
+        if data is not None:
+            game.apply_genders([data.get("gender", "male")])
+            game.save_slot = load_slot if load_slot != "auto" else "1"
+        elif profile is not None:
             game.apply_genders([profile.gender])           # 单人：自己选的性别
     game.audio = AUDIO
     game.ui_pref = UI_STATE["pref"]
-    game.touch.on_change = lambda on: _save_input_mode(on)
-    game.touch.set_enabled(_load_input_mode() or FORCE_TOUCH, notify=False)      # 记住上次的操作模式（--touch 强制触屏）
+    game.touch.on_change = _save_input_mode
+    game.touch.set_mode(_startup_input_mode(), notify=False)      # 记住上次的操作模式（--touch / --board 强制）
+    UI_STATE["board"] = game.touch.board
     game.tutorial.on_close = lambda: tutorial.mark_seen(data_file)      # 看过一次后不再自动弹出（F1 随时可开）
-    if show_tutorial or not tutorial.has_seen(data_file):
+    if (show_tutorial or not tutorial.has_seen(data_file)) and not load_slot:
         game.tutorial.open()
     game.set_screen_size(*screen.get_size())          # 按当前窗口大小初始化相机和界面缩放
+    if session is None and load_slot and data is not None:
+        res = restore_save(screen, clock, fonts, game, data)
+        if res == "quit":
+            return "quit", screen
+        if res != "ok":
+            return "menu", screen          # 还原失败：回主菜单（存档文件保留）
+        game.toast("读档完成")
     desync_dumped = False
     is_fullscreen = False
     running = True
@@ -259,6 +321,9 @@ def play(screen, clock, fonts, session, seed, show_tutorial=False, profile=None)
             if game.touch.enabled and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION) \
                     and getattr(event, "touch", False):
                 continue                                              # 系统为触摸合成的鼠标事件：触屏模式下忽略，避免重复
+            if game.touch.board and event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION) \
+                    and game.touch.handle_mouse(event, screen_w, screen_h):
+                continue                                              # 黑板模式：只发鼠标信号的红外黑板，左键当手指处理
             game.handle_event(event, screen_w, screen_h)
 
         game.touch.update(screen_w, screen_h)                         # 触屏长按判定
@@ -270,6 +335,9 @@ def play(screen, clock, fonts, session, seed, show_tutorial=False, profile=None)
             continue
         elif req == "menu":
             confirm_exit = True
+        elif isinstance(req, str) and req.startswith("load:"):
+            leave, running = req, False
+            continue
         elif req in ("ui_plus", "ui_minus"):
             game.set_ui_pref(change_ui_pref(1 if req == "ui_plus" else -1))
             game.toast_timer = 0                         # 菜单里已经显示了百分比，不再弹提示
@@ -370,6 +438,9 @@ def main():
     args = parse_args()
     global FORCE_TOUCH
     FORCE_TOUCH = bool(args.touch) or is_android()
+    global FORCE_BOARD
+    FORCE_BOARD = bool(args.board)
+    UI_STATE["board"] = _startup_input_mode() == "board"
     _enable_dpi_awareness()                # 必须在创建窗口之前
     pygame.init()
     set_window_icon()                      # 要在 set_mode 之前，部分系统才会生效
@@ -408,12 +479,16 @@ def main():
         sys.exit()
 
     # ---- 主菜单循环 ----
+    pending_load = None
     while True:
         AUDIO.set_music("day")
-        choice = run_menu(screen, fonts, clock, {"seed": args.seed, "delay": args.delay, "profile": profile,
-                                                    "ui_pref": UI_STATE["pref"], "on_ui_pref": change_ui_pref,
-                                                    "audio": AUDIO,
-                                                    "on_drop_audio": lambda p: AUDIO.pl.add_file(p)})
+        if pending_load:
+            choice, pending_load = {"mode": "single", "load": pending_load}, None
+        else:
+            choice = run_menu(screen, fonts, clock, {"seed": args.seed, "delay": args.delay, "profile": profile,
+                                                     "ui_pref": UI_STATE["pref"], "on_ui_pref": change_ui_pref,
+                                                     "audio": AUDIO, "is_board": lambda: UI_STATE["board"],
+                                                     "on_drop_audio": lambda p: AUDIO.pl.add_file(p)})
         if choice["mode"] == "quit":
             break
         if choice["mode"] == "settings":
@@ -421,9 +496,12 @@ def main():
                 break
             continue
         session = choice.get("session")             # 单机为 None
-        leave, screen = play(screen, clock, fonts, session, args.seed, show_tutorial=bool(choice.get("tutorial")), profile=profile)
+        leave, screen = play(screen, clock, fonts, session, args.seed, show_tutorial=bool(choice.get("tutorial")),
+                             profile=profile, load_slot=choice.get("load"))
         if leave == "quit":
             break
+        if isinstance(leave, str) and leave.startswith("load:"):
+            pending_load = leave[5:]                 # 游戏内读档：直接重开并快进
         pygame.display.set_caption(window_title())
     pygame.quit()
     sys.exit()

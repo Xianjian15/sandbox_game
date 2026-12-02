@@ -58,6 +58,7 @@ def world_sections(g):
     s["zones"] = _digest(g.zones.snapshot())
     s["minefield"] = _digest(g.minefield.snapshot())
     s["trade"] = _digest(g.trade.snapshot())
+    s["health"] = _digest(g.health.snapshot())
     s["weather"] = _digest(g.weather.snapshot())
     s["quests"] = _digest(g.quests.snapshot())
     s["ctx"] = _digest(g.ctx.snapshot())

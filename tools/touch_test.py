@@ -127,5 +127,9 @@ g.draw_rects = None
 _s = pygame.Surface((g.ui_w, g.ui_h)); g._draw_ui(_s, g.ui_w, g.ui_h)
 r = g.menu.rects["input"]
 g.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(int(r.centerx * g.ui_scale), int(r.centery * g.ui_scale)), button=1), W, H)
-check("T9 菜单\"操作模式\"：切回电脑模式", not g.touch.enabled and g.menu.active)
+check("T9 菜单\"操作模式\"：触屏 → 黑板", g.touch.mode == "board" and g.menu.active)
+_s = pygame.Surface((g.ui_w, g.ui_h)); g._draw_ui(_s, g.ui_w, g.ui_h)
+r = g.menu.rects["input"]
+g.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(int(r.centerx * g.ui_scale), int(r.centery * g.ui_scale)), button=1), W, H)
+check("T9 菜单\"操作模式\"：黑板 → 电脑", not g.touch.enabled and g.menu.active)
 print("FAILS:", FAILS); sys.exit(1 if FAILS else 0)

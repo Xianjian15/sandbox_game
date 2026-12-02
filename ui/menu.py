@@ -168,12 +168,23 @@ class MenuModel:
         if self.screen == "main":
             label(DISPLAY_NAME, h // 2 - 190, big=True)
             label(f"殖民地建设 · 手动指挥 · 局域网多人联机（最多 {MAX_PLAYERS} 人）", h // 2 - 130, color="dim")
-            button("单人游戏", h // 2 - 80, "single")
-            button("多人游戏", h // 2 - 18, "multi")
-            button("新手教程", h // 2 + 44, "tutorial")
-            button(f"角色设置（{GENDER_NAMES[self.profile.gender]}）", h // 2 + 106, "profile_main")
-            button("设置（操作模式 / 音量）", h // 2 + 168, "settings")
-            button("退出", h // 2 + 230, "quit")
+            button("单人游戏", h // 2 - 85, "single", bh=46)
+            button("读取存档", h // 2 - 33, "load_screen", bh=46)
+            button("多人游戏", h // 2 + 19, "multi", bh=46)
+            button("新手教程", h // 2 + 71, "tutorial", bh=46)
+            button(f"角色设置（{GENDER_NAMES[self.profile.gender]}）", h // 2 + 123, "profile_main", bh=46)
+            button("设置（操作模式 / 音量）", h // 2 + 175, "settings", bh=46)
+            button("退出", h // 2 + 227, "quit", bh=46)
+
+        elif self.screen == "load":
+            from core import savegame
+            label("读取存档", max(30, h // 2 - 230), big=True)
+            top = max(90, h // 2 - 170)
+            for i, (slot, name, info) in enumerate(savegame.list_slots()):
+                ws.append(Widget("row", cx - 330, top + i * 62, 660, 56, name, "load_slot",
+                                 info is not None and info["ok"], slot, "（空）" if info is None else info["text"]))
+            label("读档会把游戏重新快进到存档时的状态，存档越大等待越久", top + 4 * 62 + 8, color="dim")
+            button("返回", top + 4 * 62 + 44, "back", bw=240)
 
         elif self.screen == "lobby":
             label("多人游戏 · 局域网房间", 60, big=True)
@@ -369,6 +380,10 @@ class MenuModel:
             self.result = {"mode": "settings"}
         elif action == "single":
             self.result = {"mode": "single"}
+        elif action == "load_screen":
+            self.go("load")
+        elif action == "load_slot":
+            self.result = {"mode": "single", "load": data}
         elif action == "tutorial":
             self.result = {"mode": "single", "tutorial": True}      # 开一局单人游戏并直接打开教程
         elif action == "quit":
@@ -590,6 +605,11 @@ def run_menu(screen, fonts, clock, cfg=None):
     pref = cfg.get("ui_pref", uis.DEFAULT_PREF)
     on_pref = cfg.get("on_ui_pref")
     layer = uis.UiLayer(alpha=False)
+    from ui.vkeyboard import VKeyboard
+    kb = VKeyboard()
+    is_board = cfg.get("is_board") or (lambda: False)
+    text_screens = ("create", "profile")
+    prev_screen = [model.screen]
     try:
         pygame.key.start_text_input()
     except Exception:                                                    # noqa: BLE001
@@ -600,7 +620,7 @@ def run_menu(screen, fonts, clock, cfg=None):
         while model.result is None:
             for event in pygame.event.get():
                 # 菜单画在"逻辑尺寸"画布上再缩放：点击坐标要换算回逻辑坐标
-                scale = uis.compute_scale(*screen.get_size(), pref)
+                scale = uis.compute_scale(*screen.get_size(), pref, is_board())
                 w, h = uis.logical_size(*screen.get_size(), scale)
                 if event.type == pygame.KEYDOWN and uis.pref_delta_for_key(event.key, event.mod) is not None:
                     delta = uis.pref_delta_for_key(event.key, event.mod)
@@ -614,7 +634,18 @@ def run_menu(screen, fonts, clock, cfg=None):
                     model.hover(uis.to_logical(event.pos, scale), w, h)
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if cfg.get("audio") is not None: cfg["audio"].play("click")
-                    model.click(uis.to_logical(event.pos, scale), w, h)
+                    lp = uis.to_logical(event.pos, scale)
+                    if is_board() and model.screen in text_screens:         # 黑板模式：文字输入页用屏幕键盘
+                        act = kb.click(lp, w, h)
+                        if act is not None:
+                            if act[0] == "char": model.text_input(act[1])
+                            elif act[0] == "backspace": model.key("backspace")
+                            elif act[0] == "enter": model.key("enter")
+                            continue
+                        if not kb.visible and any(wd.kind == "input" and wd.contains(lp) for wd in model.layout(w, h)):
+                            kb.visible = True                               # 点输入框重新弹出键盘
+                            continue
+                    model.click(lp, w, h)
                 elif event.type == pygame.KEYDOWN and event.key in keymap:
                     model.key(keymap[event.key])
                 elif event.type == pygame.TEXTEDITING:
@@ -625,8 +656,14 @@ def run_menu(screen, fonts, clock, cfg=None):
                     model.drop_file(event.file)
             model.update()
             if cfg.get("audio") is not None: cfg["audio"].update()
-            scale = uis.compute_scale(*screen.get_size(), pref)
-            draw_menu(layer.begin(screen, scale), fonts, model)
+            scale = uis.compute_scale(*screen.get_size(), pref, is_board())
+            if model.screen != prev_screen[0]:
+                prev_screen[0] = model.screen
+                kb.visible = True
+            ui = layer.begin(screen, scale)
+            draw_menu(ui, fonts, model)
+            if is_board() and model.screen in text_screens:
+                kb.draw(ui, *ui.get_size(), fonts["normal"])
             layer.end(screen)
             _place_ime(screen, model, scale)
             pygame.display.flip()

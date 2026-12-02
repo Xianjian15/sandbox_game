@@ -7,6 +7,7 @@
 resume/tutorial/help 由 GameWorld 自己处理，其余通过 game.app_request 交给 main（只有 main 能改窗口、退出）。
 """
 from ui.settings_panel import SettingsPanel
+from ui.save_panel import SavePanel
 
 ITEMS = [
     ("resume", "继续游戏  (M / Esc)"),
@@ -15,6 +16,7 @@ ITEMS = [
     ("music_vol", "音乐音量"),            # 特殊行：中间显示百分比，左右两个小按钮（← → 键每次 5%）
     ("sfx_vol", "音效音量"),
     ("mute", "静音"),                     # 点一下开关（文字里显示当前状态）
+    ("saves", "存档 / 读档  (F5 快速存档)"),
     ("settings", "设置（操作模式 / 更多选项）"),
     ("mine", "扫雷模式"),                 # 特殊行：点一下开关（文字里显示状态）；联机时通过指令同步
     ("mine_cnt", "雷的数量"),             # 特殊行：-/+ 每次 50；更改会重新布雷
@@ -43,6 +45,7 @@ class GameMenu:
         self.mine_count = 0
         self.page = "main"                  # "main" 菜单 / "settings" 设置页
         self.panel = SettingsPanel()
+        self.save_panel = SavePanel()
 
     def open(self):
         self.active = True
@@ -83,6 +86,13 @@ class GameMenu:
 
     def handle_key(self, key):
         import pygame
+        if self.page == "saves":
+            if key == pygame.K_m:
+                self.close()
+                return "resume"
+            if key == pygame.K_ESCAPE:
+                self.page = "main"
+            return None
         if self.page == "settings":
             if key == pygame.K_m:
                 self.close()
@@ -116,6 +126,8 @@ class GameMenu:
             self.panel.handle_release()
 
     def handle_motion(self, pos):
+        if self.page == "saves":
+            return
         if self.page == "settings":
             self.panel.handle_motion(pos)
             return
@@ -126,6 +138,12 @@ class GameMenu:
                 return
 
     def handle_click(self, pos):
+        if self.page == "saves":
+            act = self.save_panel.handle_click(pos)
+            if act == "back":
+                self.page = "main"
+                return None
+            return act
         if self.page == "settings":
             return self._from_panel(self.panel.handle_click(pos))
         for name in ("ui_minus", "ui_plus", "mine_cnt_minus", "mine_cnt_plus"):
@@ -154,6 +172,9 @@ class GameMenu:
         dim = pygame.Surface((w, h), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 140))
         surface.blit(dim, (0, 0))
+        if self.page == "saves":
+            self.save_panel.draw(surface, w, h, font, font_big)
+            return
         if self.page == "settings":
             self.panel.input_text, self.panel.ui_text = self.input_text, self.ui_pref_text
             self.panel.draw(surface, w, h, font, font_big)

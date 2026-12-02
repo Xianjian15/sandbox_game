@@ -11,6 +11,7 @@
     · 双指拖动      = 平移视角（任何时候）
     · 左侧工具栏     = 指令(轻点即右键) / 框选 / 排队(=Shift) / 取消(Esc) / 速度(空格) / 建造 B / 研究 R / 农业 F /
                        库存 S / 拆除 X / 菜单 M
+第三档"智慧黑板模式"（board）：同触屏，但界面按大屏放大、按钮更大、判定更宽松，并把只发鼠标信号的红外黑板的左键当手指处理（handle_mouse）。
 自动切换：电脑模式下第一次检测到手指触摸，会自动进入触屏模式（菜单 M 里可以切回）。
 """
 import pygame
@@ -18,6 +19,12 @@ import pygame
 LONG_PRESS_MS = 450
 MOVE_SLOP = 14            # 手指移动超过这么多像素才算"拖动"
 BTN = 54                  # 工具栏按钮边长（界面逻辑像素）
+# 智慧黑板模式：红外 / 电容大屏触点粗、坐标有抖动，需要更宽松的判定和更大的按钮
+BOARD_LONG_PRESS_MS = 600
+BOARD_MOVE_SLOP = 30
+BOARD_BTN = 68
+MODES = ("pc", "touch", "board")
+MODE_TEXT = {"pc": "电脑", "touch": "触屏", "board": "黑板"}
 GAP = 6
 
 # (id, 标签, 类型, 键)   类型：toggle 开关 / key 发一个按键
@@ -48,8 +55,9 @@ DRAG_MODES = ("stockpile", "farm", "deconstruct", "harvest", "hunt", "build_area
 class TouchAdapter:
     def __init__(self, game, clock=None):
         self.game = game
-        self.enabled = False
-        self.on_change = None                 # main 注入：保存偏好
+        self.enabled = False                  # 触屏或黑板模式
+        self.board = False                    # 智慧黑板模式（enabled 同时为 True）
+        self.on_change = None                 # main 注入：保存偏好，参数为模式名 "pc"/"touch"/"board"
         self.clock = clock or (lambda: pygame.time.get_ticks())
         self.flags = {"cmd": False, "box": False, "queue": False}
         self.rects = {}                       # 按钮 id -> Rect（界面逻辑坐标，绘制时更新）
@@ -59,21 +67,50 @@ class TouchAdapter:
         self.btn_press = None                 # 按下的工具栏按钮 id
 
     # ---------- 开关 ----------
-    def set_enabled(self, on, notify=True):
-        on = bool(on)
-        if on == self.enabled: return
-        self.enabled = on
+    @property
+    def mode(self):
+        return "board" if self.board else ("touch" if self.enabled else "pc")
+
+    @property
+    def mode_text(self):
+        return MODE_TEXT[self.mode]
+
+    @property
+    def btn(self):
+        return BOARD_BTN if self.board else BTN
+
+    @property
+    def long_press_ms(self):
+        return BOARD_LONG_PRESS_MS if self.board else LONG_PRESS_MS
+
+    @property
+    def move_slop(self):
+        return BOARD_MOVE_SLOP if self.board else MOVE_SLOP
+
+    def set_mode(self, mode, notify=True):
+        if mode not in MODES: mode = "pc"
+        if mode == self.mode: return
+        self.enabled = mode != "pc"
+        self.board = mode == "board"
         self._reset()
         self.game.touch_shift = False
         self.game.pointer_pos = None
-        if not on:
+        if not self.enabled:
             self.flags = {"cmd": False, "box": False, "queue": False}
-        if notify and self.on_change: self.on_change(on)
+        if hasattr(self.game, "native_size"):          # 黑板模式的界面缩放不同：立刻重算
+            self.game._update_ui_scale(*self.game.native_size)
+        if notify and self.on_change: self.on_change(self.mode)
+
+    def set_enabled(self, on, notify=True):
+        """兼容旧接口：True=触屏，False=电脑。"""
+        self.set_mode("touch" if on else "pc", notify)
 
     def toggle(self):
-        self.set_enabled(not self.enabled)
-        self.game.toast(("已切换到触屏模式：轻点=选择，长按=下指令，拖动=移动视角" if self.enabled
-                         else "已切换到电脑模式（鼠标 + 键盘）"))
+        """电脑 → 触屏 → 黑板 → 电脑 循环。"""
+        self.set_mode(MODES[(MODES.index(self.mode) + 1) % 3])
+        self.game.toast({"touch": "已切换到触屏模式：轻点=选择，长按=下指令，拖动=移动视角",
+                         "board": "已切换到智慧黑板模式：界面放大，轻点/长按/拖动同触屏（兼容只发鼠标信号的黑板）",
+                         "pc": "已切换到电脑模式（鼠标 + 键盘）"}[self.mode])
 
     def _reset(self):
         self.fingers.clear(); self.g = None; self.two = None; self.btn_press = None
@@ -83,11 +120,12 @@ class TouchAdapter:
         self.rects = {}
         x, y0 = 6, 96
         y = y0
+        b = self.btn
         for bid, *_ in BUTTONS:
-            if y + BTN > ui_h - 120:               # 放不下就另起一列
-                x += BTN + GAP; y = y0
-            self.rects[bid] = pygame.Rect(x, y, BTN, BTN)
-            y += BTN + GAP
+            if y + b > ui_h - 120:                 # 放不下就另起一列
+                x += b + GAP; y = y0
+            self.rects[bid] = pygame.Rect(x, y, b, b)
+            y += b + GAP
 
     def toolbar_hit(self, lpos):
         for bid, r in self.rects.items():
@@ -144,6 +182,22 @@ class TouchAdapter:
         elif event.type == T.FINGERUP: self._up(fid, px, screen_w, screen_h)
         return True
 
+    def handle_mouse(self, event, screen_w, screen_h):
+        """智慧黑板模式：很多红外黑板只发鼠标信号（没有手指事件）。把【左键】的 按下/拖动/抬起 当成一根手指处理，
+        这样 轻点 / 长按 / 拖动平移 / 框选 / 工具栏 都能用。右键、滚轮、不按键的移动照常交给游戏（真鼠标、笔的侧键仍可用）。
+        返回 True 表示已消费。"""
+        if not self.board:
+            return False
+        T = pygame
+        if event.type == T.MOUSEBUTTONDOWN and event.button == 1: kind = T.FINGERDOWN
+        elif event.type == T.MOUSEBUTTONUP and event.button == 1: kind = T.FINGERUP
+        elif event.type == T.MOUSEMOTION and event.buttons[0] and -1 in self.fingers: kind = T.FINGERMOTION
+        else:
+            return False
+        x, y = event.pos
+        fe = T.event.Event(kind, x=x / max(1, screen_w), y=y / max(1, screen_h), finger_id=-1, dx=0, dy=0)
+        return self.handle(fe, screen_w, screen_h)
+
     # ---------- 合成鼠标/键盘事件 ----------
     def _send(self, type_, screen_w, screen_h, **kw):
         self.game.handle_event(pygame.event.Event(type_, **kw), screen_w, screen_h)
@@ -190,7 +244,7 @@ class TouchAdapter:
         f = self.fingers.get(fid)
         if f is None: return
         f["pos"] = px
-        if abs(px[0] - f["start"][0]) + abs(px[1] - f["start"][1]) > MOVE_SLOP: f["moved"] = True
+        if abs(px[0] - f["start"][0]) + abs(px[1] - f["start"][1]) > self.move_slop: f["moved"] = True
         if self.btn_press is not None: return
         if self.two is not None:                              # 双指平移
             pts = [ff["pos"] for ff in self.fingers.values()]
@@ -256,7 +310,7 @@ class TouchAdapter:
         if len(self.fingers) != 1: return
         f = next(iter(self.fingers.values()))
         g = self.g
-        if g["kind"] is None and not g["long"] and not f["moved"] and self.clock() - f["t0"] >= LONG_PRESS_MS \
+        if g["kind"] is None and not g["long"] and not f["moved"] and self.clock() - f["t0"] >= self.long_press_ms \
                 and not self._blocking_overlay():
             g["long"] = True
             self._fire_right(f["pos"], screen_w, screen_h)

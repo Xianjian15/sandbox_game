@@ -53,10 +53,13 @@ class ZoneManager:
             return
         if self.cooldown:
             self.cooldown = {k: t for k, t in self.cooldown.items() if t > tick}
-        if not self.tiles["harvest"] and not self.tiles["hunt"] and not g.farms.farms:
+        patients = self._patients(g)
+        if not self.tiles["harvest"] and not self.tiles["hunt"] and not g.farms.farms and not patients:
             return
         for c in g.colonists:                       # g.colonists 顺序固定
             if not self._ready(c):
+                continue
+            if patients and self._try_doctor(g, c, tick, patients):
                 continue
             if g.farms.farms and self._try_farm(g, c, tick):
                 continue
@@ -64,6 +67,37 @@ class ZoneManager:
                 continue
             if self.tiles["hunt"]:
                 self._try_hunt(g, c, tick)
+
+    def _patients(self, g):
+        """需要治疗的小人：流血的重伤员（优先）和病人。已有医生在赶来的不算。"""
+        treating = {id(o.job["patient"]) for o in g.colonists if o.job and o.job.get("type") == "doctor"}
+        out = []
+        for p in g.colonists:
+            if p.hp <= 0 or id(p) in treating:
+                continue
+            if p.bleeding > 0.3 and p.hp < p.max_hp * 0.8:
+                out.append((0, p))
+            elif p.sick > 0.3:
+                out.append((1, p))
+        return out
+
+    def _try_doctor(self, g, c, tick, patients):
+        """空闲小人去给最急的病人 / 伤员用 1 份草药（需要能找到草药）。"""
+        cx, cy = c.current_tile()
+        cands = []
+        for pri, p in patients:
+            if ("doctor", p.id) in self.cooldown:
+                continue
+            px, py = p.current_tile()
+            # 优先级：伤员 > 病人；别人 > 自己（独自一人时才自己给自己用药）；医疗床上的优先；近的优先
+            cands.append((pri, 1 if p is c else 0, 0 if p.is_patient else 1, abs(px - cx) + abs(py - cy), p.id, p))
+        cands.sort(key=lambda t: t[:5])
+        for *_, p in cands[:MAX_TRIES]:
+            if c.assign_doctor(g.world, g.items, g.stockpiles, g.buildings, p):
+                patients[:] = [x for x in patients if x[1] is not p]
+                return True
+            self.cooldown[("doctor", p.id)] = tick + FAIL_COOLDOWN
+        return False
 
     def _try_farm(self, g, c, tick):
         """农田：优先收割熟了的格子，其次给空格播种。已被别人预约 / 够不着（冷却中）的跳过。"""

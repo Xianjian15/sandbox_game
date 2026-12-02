@@ -23,7 +23,11 @@ DEFAULT_PREF = 1.0           # 默认 1.0：窗口不小于 1280×720 时界面�
 PREF_KEY = "ui_pref_v3"       # 换了默认值，旧的 ui_pref 作废（旧默认 1.0 会让界面偏大）
 
 
-def compute_scale(w, h, pref=DEFAULT_PREF):
+def compute_scale(w, h, pref=DEFAULT_PREF, board=False):
+    """board=True（智慧黑板模式）：界面随屏幕放大，保证界面逻辑尺寸始终约 1280×720（站着够得着、手指点得准）。"""
+    if board:
+        base = min(max(1, w) / BASE_W, max(1, h) / BASE_H)
+        return round(max(MIN_SCALE, min(MAX_SCALE, base * pref)) * 20) / 20.0
     # 窗口变大时界面不放大（按钮大小不变，地图能看到更多）；窗口比设计尺寸小才按比例缩小，保证放得下
     base = min(1.0, max(1, w) / BASE_W, max(1, h) / BASE_H)
     s = max(MIN_SCALE, min(MAX_SCALE, base * pref))

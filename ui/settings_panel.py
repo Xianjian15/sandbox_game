@@ -149,7 +149,7 @@ class SettingsPanel:
                 s = txt("静音：已开启（点击取消）" if on else "静音：关闭（点击开启）", (255, 200, 150) if on else (235, 235, 240))
                 surface.blit(s, (r.centerx - s.get_width() // 2, r.centery - 9))
             elif name == "input":
-                s = txt(f"操作模式：{self.input_text}（点击切换 电脑 / 触屏）")
+                s = txt(f"操作模式：{self.input_text}（点击切换 电脑 / 触屏 / 黑板）")
                 surface.blit(s, (r.centerx - s.get_width() // 2, r.centery - 9))
             elif name == "ui":
                 surface.blit(txt(f"界面大小  {self.ui_text}"), (r.x + 14, r.centery - 9))

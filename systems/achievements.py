@@ -55,6 +55,8 @@ ACHIEVEMENTS = [
     ("table1", "建设", "围桌而坐", "建成 1 张桌子", lambda g: _count(g, "table"), 1),
     ("art", "建设", "艺术之家", "建成 1 幅挂画和 1 盏灯笼",
      lambda g: min(1, _count(g, "painting")) + min(1, _count(g, "lantern")), 2),
+    ("treat1", "生存", "妙手回春", "用草药治疗 1 次伤员或病人", lambda g: g.health.treated, 1),
+    ("treat10", "生存", "杏林春暖", "累计治疗 10 次", lambda g: g.health.treated, 10),
     ("food100", "建设", "仓廪充实", "同时储存 100 份食物", lambda g: _total(g, "food"), 100),
     ("iron50", "建设", "钢铁之躯", "同时储存 50 个铁", lambda g: _total(g, "iron"), 50),
     ("res1", "研究与任务", "求知若渴", "完成 1 项研究", lambda g: len(g.research_mgr.completed), 1),

@@ -49,6 +49,8 @@ class Colonist:
         self.satiety, self.rest, self.mood = 100.0, 100.0, 100.0
 
         self.bleeding = 0.0
+        self.sick = 0.0                    # 疾病严重度 0~1（0 = 健康），见 systems/health.py
+        self.illness = None                # "flu" / "infection"
         self.is_patient = False
         self.doctor_target = None
 
@@ -185,11 +187,18 @@ class Colonist:
         if self.rest < 30: mood_target -= (30 - self.rest) * 1.5
         if self.hp < 50: mood_target -= (50 - self.hp) * 1.0
         if self.state == "eating": mood_target += 10
+        if self.sick > 0: mood_target -= self.sick * 30            # 病中心情差
         mood_target = min(100, mood_target + beauty * 0.1)
 
         self.mood += (mood_target - self.mood) * dt * 0.5
         self.mood = max(0, min(100, self.mood))
 
+        if self.sick > 0:
+            from systems.health import recover_rate
+            self.sick = max(0.0, self.sick - recover_rate(self.illness, self.state == "sleeping") * dt)
+            self.rest -= 0.12 * dt * self.sick * (1.0 if self.state != "sleeping" else 0.0)   # 病中更容易累
+            if self.sick <= 0:
+                self.sick, self.illness = 0.0, None
         if self.satiety <= 0 or self.rest <= 0:
             self.speed = self.base_speed * 0.75
             self.work_speed = self.base_work_speed * 0.75
@@ -200,6 +209,11 @@ class Colonist:
         else:
             self.speed = self.base_speed
             self.work_speed = self.base_work_speed
+        if self.sick > 0:
+            from systems.health import SLOW
+            m = 1.0 - SLOW * self.sick
+            self.speed *= m
+            self.work_speed *= m
 
     def check_urgent_needs(self, world, items, stockpiles, buildings):
         """只保留自动满足生理需求：吃饭、睡觉、去医疗床。不自动找活。"""
@@ -215,6 +229,12 @@ class Colonist:
             bed = buildings.find_free_medical_bed(self.id)
             if bed and self._go_sleep(world, buildings, bed, is_medical=True): return True
 
+        # 病重：自己去床上躺着（医疗床优先）
+        if self.sick > 0.5 and self.rest < 95:
+            bed = buildings.find_free_medical_bed(self.id)
+            if bed and self._go_sleep(world, buildings, bed, is_medical=True): return True
+            bed = buildings.find_free_bed(self.id)
+            if bed and self._go_sleep(world, buildings, bed): return True
         # 睡觉
         if self.rest <= 30:
             bed = buildings.find_free_bed(self.id)
@@ -1052,7 +1072,7 @@ class Colonist:
         if jt == "doctor":
             patient = j["patient"]
             if j["stage"] == "to_patient":
-                if patient.hp <= 0 or patient.bleeding <= 0 or not patient.is_patient:
+                if patient.hp <= 0 or (patient.bleeding <= 0 and patient.sick <= 0.05):
                     self._release_job()
                     return
                 if self.current_tile() == patient.current_tile() or self._find_adjacent(world, self.current_tile(),
@@ -1072,7 +1092,10 @@ class Colonist:
                                         break
                             patient.hp = min(patient.max_hp, patient.hp + 30)
                             patient.bleeding = 0.0
+                            patient.sick, patient.illness = 0.0, None
                             patient.mood = min(100, patient.mood + 20)
+                            if self.ctx.health is not None:
+                                self.ctx.health.treated += 1
                             if patient.is_patient:
                                 patient._wake_up()
                                 patient.is_patient = False

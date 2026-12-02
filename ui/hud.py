@@ -40,6 +40,11 @@ class HUD:
         if getattr(c, "bleeding", 0) > 0:
             surface.blit(self.font.render(f"流血: {c.bleeding:.1f}/s", True, (255, 80, 80)), (x + 170, y + 65))
 
+        if getattr(c, "sick", 0) > 0:
+            from systems.health import ILLNESS_NAMES
+            surface.blit(self.font.render(f"患病: {ILLNESS_NAMES.get(c.illness, '病')} {int(c.sick * 100)}%（休息或草药）",
+                                          True, (240, 170, 110)), (x + 10, y + 85))
+
         # 双槽装备栏
         weapon = get_weapon(c.weapon_key)
         tool_key = getattr(c, "tool_key", None)
