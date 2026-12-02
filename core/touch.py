@@ -37,6 +37,8 @@ BUTTONS = [
     ("quest", "任务", "key", "K_q"),
     ("trade", "贸易", "key", "K_y"),
     ("flag", "插旗", "key", "K_z"),
+    ("map", "地图", "key", "K_n"),
+    ("ach", "成就", "key", "K_j"),
     ("music", "音乐", "key", "K_p"),
     ("menu", "菜单", "key", "K_m"),
 ]
@@ -112,6 +114,8 @@ class TouchAdapter:
             elif bid == "quest": on = g.mode == "quests"
             elif bid == "trade": on = g.mode == "trade"
             elif bid == "flag": on = g.mode == "mine_flag"
+            elif bid == "map": on = g.minimap.visible
+            elif bid == "ach": on = g.mode == "achievements"
             elif bid == "music": on = g.mode == "music"
             s = pygame.Surface((r.w, r.h), pygame.SRCALPHA)
             s.fill((70, 130, 90, 215) if on else (30, 34, 44, 200))

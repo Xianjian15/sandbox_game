@@ -83,6 +83,7 @@ class Surface:
     def fill(self, c, *a, **k): self.fills.append(c)
     def blit(self, src, pos, *a): self.blits.append((src, pos))
     def set_alpha(self, v): pass
+    def set_at(self, pos, c): pass
     def set_clip(self, r=None): self._clip = r
     def get_clip(self): return getattr(self, '_clip', None)
     def set_colorkey(self, *a): pass
