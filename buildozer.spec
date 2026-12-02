@@ -14,6 +14,10 @@ orientation = landscape
 fullscreen = 1
 android.permissions = INTERNET,ACCESS_NETWORK_STATE,ACCESS_WIFI_STATE
 android.api = 33
+android.ndk = 25b
+# 固定 python-for-android 到用 Python 3.10 的稳定版本：新版用 Python 3.11+，而安卓 pygame 配方（2.1.0）编不过（缺 longintrepr.h）
+p4a.branch = v2023.09.16
+android.ndk_api = 24
 android.minapi = 24
 android.archs = arm64-v8a
 android.accept_sdk_license = True
@@ -23,3 +27,4 @@ icon.filename = %(source.dir)s/assets/icon.png
 [buildozer]
 log_level = 2
 warn_on_root = 1
+
