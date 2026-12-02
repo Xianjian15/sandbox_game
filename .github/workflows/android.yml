@@ -3,6 +3,8 @@
 #   跑完（首次约 20~40 分钟）在该次运行页面最下方的 Artifacts 里下载 sandboxgame-apk，解压得到 .apk，发到手机安装。
 # 注意：这个文件必须放在仓库根目录的 .github/workflows/ 下；buildozer.spec 也要在仓库根目录。
 #       如果你的游戏代码在仓库的子文件夹里，把 working-directory 改成那个子文件夹。
+# 说明：不再使用第三方的 buildozer-action（它的 Docker 镜像依赖已失效的 openjdk PPA，会在 apt update 时 404），
+#       改为直接在 ubuntu-22.04 上安装 Java 17 + buildozer 后构建。
 name: 打包安卓 APK
 
 on:
@@ -11,15 +13,56 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Build with Buildozer
-        uses: ArtemSBulgakov/buildozer-action@v1
-        id: buildozer
+
+      - uses: actions/setup-python@v5
         with:
-          command: buildozer android debug
-          buildozer_version: stable
-      - uses: actions/upload-artifact@v4
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config \
+            zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev \
+            build-essential ccache
+
+      - name: 安装 buildozer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install buildozer "cython<3" setuptools wheel
+
+      - name: 缓存 buildozer（SDK / NDK / 编译结果，加快下一次）
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+          restore-keys: buildozer-${{ runner.os }}-
+
+      - name: 构建 APK
+        run: buildozer -v android debug
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
         with:
           name: sandboxgame-apk
-          path: ${{ steps.buildozer.outputs.filename }}
+          path: bin/*.apk
+          if-no-files-found: error
+
+      - name: 构建失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildozer-logs
+          path: |
+            .buildozer/android/platform/build-*/build/outputs/logs
+            .buildozer/logs
+          if-no-files-found: ignore
