@@ -69,6 +69,7 @@ def world_sections(g):
         ((k, obj_state(b)) for k, b in g.buildings.buildings.items()), key=repr))
     s["blueprints"] = _digest(sorted(
         ((k, obj_state(b)) for k, b in g.buildings.blueprints.items()), key=repr))
+    s["farm_harvested"] = g.farms.harvested
     s["farms"] = _digest([(f.x1, f.y1, f.x2, f.y2, f.plant_type, canon(f.plots)) for f in g.farms.farms])
     s["stockpiles"] = _digest([(sp.x1, sp.y1, sp.x2, sp.y2, sp.priority) for sp in g.stockpiles.stockpiles])
     s["research"] = _digest((sorted(g.research_mgr.completed), g.research_mgr.current_research,

@@ -19,6 +19,7 @@ class SimContext:
         self.items = None
         self.buildings = None
         self.room_mgr = None
+        self.farm_mgr = None
 
         # 原 Colonist 的类级集合
         self.reserved_harvests = set()      # 已被某个小人占用的采集格

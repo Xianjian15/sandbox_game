@@ -116,7 +116,7 @@ class MusicPanel:
         elif pl.mode == "list":
             np = "歌单模式：点下面的歌曲开始播放" if n else "歌单是空的：先添加音乐"
         else:
-            np = "自动模式：随昼夜与战斗换曲（想听自己的音乐请切到「我的歌单」）"
+            np = "自动模式：随昼夜与战斗换曲"
         surface.blit(self.font.render(np[:46], True, (150, 220, 170)), (x + 230, y + 16))
         # 列表
         ly = y + 132

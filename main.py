@@ -27,6 +27,21 @@ FORCE_TOUCH = is_android()       # 安卓上默认触屏操作模式（仍可在
 AUDIO = NullAudio()            # main() 里换成真正的 AudioManager
 
 
+def _enable_dpi_awareness():
+    """Windows：声明程序自己处理高分屏缩放（125%/150% 显示缩放）。
+    不声明的话系统会把整个窗口当位图拉伸，所有文字都会发虚。其他系统什么也不做。"""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)        # 每显示器 DPI 感知
+        except Exception:                                          # noqa: BLE001
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:                                              # noqa: BLE001
+        pass
+
+
 def _load_input_mode():
     try:
         with open(data_file("input.json"), "r", encoding="utf-8") as f:
@@ -355,6 +370,7 @@ def main():
     args = parse_args()
     global FORCE_TOUCH
     FORCE_TOUCH = bool(args.touch) or is_android()
+    _enable_dpi_awareness()                # 必须在创建窗口之前
     pygame.init()
     set_window_icon()                      # 要在 set_mode 之前，部分系统才会生效
     if is_android():

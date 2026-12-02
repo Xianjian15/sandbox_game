@@ -28,7 +28,7 @@ COMMAND_TYPES = {
     "move",        # tx, ty
     "take",        # tx, ty, layer, kind, amt（ids 可为空：表示任意存活小人）
     # —— 区域/设施类 ——
-    "stockpile_add", "stockpile_remove", "farm_add",
+    "stockpile_add", "stockpile_remove", "farm_add", "farm_remove",
     "build_area", "deconstruct_area", "harvest_area", "hunt_area",
     "zone_set", "zone_clear",   # 持续采集/狩猎区：kind=harvest/hunt, on=1画/0擦, x1,y1,x2,y2
     # —— 建筑面板 ——

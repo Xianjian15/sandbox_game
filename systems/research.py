@@ -52,7 +52,6 @@ class ResearchManager:
         return True
 
     def can_plant(self, plant_type):
-        if plant_type == "berry": return "agriculture" in self.completed
-        if plant_type == "tree": return "fast_trees" in self.completed
-        if plant_type == "medicine": return "herbal_medicine" in self.completed
-        return False
+        from world.farm import CROPS
+        crop = CROPS.get(plant_type)
+        return bool(crop) and crop["need"] in self.completed

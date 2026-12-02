@@ -42,8 +42,11 @@ class ResearchMenu:
             surface.blit(self.font.render("未选择研究项目", True, (150, 150, 150)), (x + 20, y + 50))
 
         start_y = y + 110
+        step = max(44, min(70, (h - 110 - 14) // max(1, num_techs)))       # 屏幕矮时行距自动压缩，保证每一项都在面板里
+        row_h = step - 10
+        tight = row_h < 56
         for i, (tech_id, data) in enumerate(TECHS.items()):
-            r = pygame.Rect(x + 20, start_y + i * 70, w - 40, 60)
+            r = pygame.Rect(x + 20, start_y + i * step, w - 40, row_h)
             self.rects.append((r, tech_id))
 
             is_done = tech_id in rm.completed
@@ -66,16 +69,16 @@ class ResearchMenu:
 
             name_col = (100, 220, 100) if is_done else ((150, 150, 150) if not req_met else (255, 255, 255))
             surface.blit(self.font.render(f"{data['name']} ({int(data['cost'])} 点)", True, name_col),
-                         (r.x + 10, r.y + 8))
-            surface.blit(self.font.render(data["desc"], True, (180, 180, 180)), (r.x + 10, r.y + 32))
+                         (r.x + 10, r.y + (5 if tight else 8)))
+            surface.blit(self.font.render(data["desc"], True, (180, 180, 180)), (r.x + 10, r.y + (24 if tight else 32)))
 
             if is_done:
-                surface.blit(self.font.render("已完成", True, (100, 220, 100)), (r.right - 80, r.y + 20))
+                surface.blit(self.font.render("已完成", True, (100, 220, 100)), (r.right - 80, r.y + row_h // 2 - 8))
             elif not req_met:
                 req_names = [TECHS[req]["name"] for req in data["requires"]]
                 req_str = ", ".join(req_names)
                 surf = self.font.render(f"需: {req_str}", True, (200, 100, 100))
-                surface.blit(surf, (r.right - surf.get_width() - 10, r.y + 20))
+                surface.blit(surf, (r.right - surf.get_width() - 10, r.y + row_h // 2 - 8))
 
     def handle_click(self, mouse_pos, rm):
         # 修法1：先确认点击落在真实面板内，再按条目命中

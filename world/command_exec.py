@@ -266,8 +266,13 @@ def _stockpile_remove(g, cmd):
 
 def _farm_add(g, cmd):
     plant = cmd["plant"]
-    if plant in ("berry", "tree") and g.research_mgr.can_plant(plant):
-        g.farms.add(_rect(cmd), plant)
+    if g.research_mgr.can_plant(plant):
+        g.farms.add_area(g, _rect(cmd), plant)
+
+
+def _farm_remove(g, cmd):
+    x1, y1, x2, y2 = _rect(cmd)
+    g.farms.remove_tiles(x1, y1, x2, y2)
 
 
 def _build_area(g, cmd):
@@ -410,7 +415,7 @@ def _speed(g, cmd):
 HANDLERS = {
     "attack": _attack, "hunt": _hunt, "station": _station, "build": _build, "equip": _equip,
     "haul": _haul, "harvest": _harvest, "move": _move, "take": _take,
-    "stockpile_add": _stockpile_add, "stockpile_remove": _stockpile_remove, "farm_add": _farm_add,
+    "stockpile_add": _stockpile_add, "stockpile_remove": _stockpile_remove, "farm_add": _farm_add, "farm_remove": _farm_remove,
     "build_area": _build_area, "deconstruct_area": _deconstruct_area,
     "harvest_area": _harvest_area, "hunt_area": _hunt_area,
     "zone_set": _zone_set, "zone_clear": _zone_clear, "trade": _trade, "mine_cfg": _mine_cfg, "mine_flag": _mine_flag,

@@ -78,8 +78,8 @@ check("W4b 采集区：拖框划定，留在模式里可继续划", "zone_set" i
 g.mode = "hunt_area"; drag(g, (cx - 8, cy - 8), (cx + 8, cy + 8)); g.sim_step()
 check("W4c 狩猎区：拖框划定，留在模式里", g.mode == "hunt_area" and g.zones.count("hunt") > 100, (kinds(), g.mode))
 g.research_mgr.completed.add("agriculture")
-g.mode = "farm"; drag(g, (cx + 6, cy + 6), (cx + 8, cy + 8))
-check("W4d 农业：拖框后出现种类选择", g.pending_farm_rect is not None)
+g.mode = "farm"; g.current_crop = "berry"; drag(g, (cx + 6, cy + 6), (cx + 8, cy + 8)); g.sim_step()
+check("W4d 农业：选好作物后拖框直接建田，留在模式里", g.mode == "farm" and len(g.farms.farms) >= 1, (g.mode, len(g.farms.farms)))
 # W5 建造：build_area 指令 → 蓝图 → 小人右键 → 建成
 g = mk(); cx, cy = g.colonists[0].current_tile()
 D._stock(g, "wood", 20)

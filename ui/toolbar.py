@@ -25,13 +25,17 @@ class Toolbar:
             ("quests", "任务 (Q)", (240, 200, 100)),
             ("trade", "贸易 (Y)", (250, 215, 130)),
             ("music", "音乐 (P)", (200, 140, 240)),
+            ("achievements", "成就 (J)", (255, 215, 90)),
         ]
 
         if getattr(self, "show_flag", False):
             tools.append(("mine_flag", "插旗 (Z)", (255, 90, 90)))
         start_x = 20
+        avail = screen_w - start_x - 140                     # 右边留给「关闭」按钮
+        step = min(108, avail // len(tools))                 # 按钮多了就自动压窄，保证都放得下、不和「关闭」重叠
+        bw = step - 8
         for i, (mode_key, label, color) in enumerate(tools):
-            rect = pygame.Rect(start_x + i * 108, y + 8, 100, 44)
+            rect = pygame.Rect(start_x + i * step, y + 8, bw, 44)
             self.buttons.append((rect, mode_key))
 
             is_selected = (current_mode == mode_key)

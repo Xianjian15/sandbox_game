@@ -89,7 +89,7 @@ PAGES = [
     ("底部工具栏与快捷键", [
         ("t", "屏幕底部的按钮和键盘快捷键是一一对应的；再按一次（或按 Esc / 点「关闭」）退出该模式。"),
         ("k", "建造  B", "打开建造菜单，选建筑后在地图上拖出范围"),
-        ("k", "农业  F", "在地图上拖出一块农田，再选种浆果/树（需研究农业）"),
+        ("k", "农业  F", "点农业，底部选作物（浆果/小麦/树木/草药），再在地图上拖出一块区域；选「擦除」可清除"),
         ("k", "库存  S", "拖出库存区，小人会把散落物资搬进去；点库存区可改优先级"),
         ("k", "拆除  X", "拖出范围，拆掉里面的建筑；点已建成的建筑也能在面板里拆"),
         ("k", "科技  R", "打开科技树，点一项开始研究（需要小人在研究台工作）"),
@@ -117,7 +117,7 @@ PAGES = [
         ("h", "怎么有稳定的食物"),
         ("k", "采集浆果 / 狩猎", "最早的食物来源：用【采集区】【狩猎区】划范围，空闲小人会自动去做"),
         ("k", "库存区 S", "划一块库存区，物资搬进去，小人吃饭、建造才拿得到"),
-        ("k", "农业 F", "研究“基础农业”后可种浆果；种好会自动收获"),
+        ("k", "农业 F", "研究“基础农业”后可种；空闲的小人会自动播种、收割并补种"),
         ("k", "烹饪台", "点选后设置要做的饭菜数量，右键它让小人去做"),
         ("s", ""),
         ("t", "柜子可以存物品：右键柜子打开面板，输入数量后点“取出”。"),
@@ -252,6 +252,46 @@ class Tutorial:
                 break
         return True
 
+    @staticmethod
+    def _wrap(font, text, max_w):
+        """按像素宽度把一行文字拆成多行（中文逐字拆，英文单词内部不会被拆坏也无所谓）。"""
+        lines, cur = [], ""
+        for ch in text:
+            if cur and font.size(cur + ch)[0] > max_w:
+                lines.append(cur)
+                cur = ch
+            else:
+                cur += ch
+        if cur:
+            lines.append(cur)
+        return lines or [""]
+
+    def _layout(self, font, font_big, rows, pw):
+        """把一页内容排成绘制清单：[(类型, 相对x, 相对y, 文字, 是否大字, 颜色) / ("bg", x, y, w, h)]，并返回内容高度。"""
+        items, ky, key_w = [], 64, 240
+        text_w = pw - 48
+        lh = max(22, font.get_height() + 4)
+        for row in rows:
+            kind = row[0]
+            if kind == "s":
+                ky += 10
+            elif kind == "h":
+                items.append(("t", 24, ky, row[1], True, (255, 210, 110))); ky += 28
+            elif kind == "t":
+                for ln in self._wrap(font, row[1], text_w):
+                    items.append(("t", 24, ky, ln, False, (225, 225, 230))); ky += lh
+                ky += 3
+            else:
+                kw = min(key_w, font.size(row[1])[0] + 16)
+                items.append(("bg", 22, ky - 2, kw, font.get_height() + 4))
+                items.append(("t", 30, ky, row[1], False, (130, 220, 160)))
+                dx = 22 + key_w + 12
+                dl = self._wrap(font, row[2], pw - dx - 24)
+                for n, ln in enumerate(dl):
+                    items.append(("t", dx, ky + n * lh, ln, False, (225, 225, 230)))
+                ky += max(26, len(dl) * lh + 4)
+        return items, ky
+
     # ---- 绘制（surface 是界面逻辑画布）----
     def draw(self, surface, w, h, font, font_big):
         if not self.active:
@@ -260,34 +300,26 @@ class Tutorial:
         dim = pygame.Surface((w, h), pygame.SRCALPHA)
         dim.fill((0, 0, 0, 150))
         surface.blit(dim, (0, 0))
-        pw, ph = min(self.W, w - 20), min(self.H, h - 20)
+        pw = min(self.W, w - 20)
+        title, rows = PAGES[self.page]
+        items, content_h = self._layout(font, font_big, rows, pw)
+        ph = min(h - 20, max(self.H, 64 + content_h + 70))              # 内容多了面板自动变高，放不下才截到屏幕高度
         x, y = w // 2 - pw // 2, h // 2 - ph // 2
         panel = pygame.Surface((pw, ph), pygame.SRCALPHA)
         panel.fill((20, 22, 28, 248))
         surface.blit(panel, (x, y))
         pygame.draw.rect(surface, (100, 160, 220), (x, y, pw, ph), 2, border_radius=6)
 
-        title, rows = PAGES[self.page]
         surface.blit(font_big.render(f"新手教程  {self.page + 1}/{len(PAGES)}  ·  {title}", True, (120, 180, 240)), (x + 22, y + 16))
         pygame.draw.line(surface, (70, 80, 95), (x + 18, y + 50), (x + pw - 18, y + 50), 1)
 
-        ky = y + 64
-        key_w = 240
-        for row in rows:
-            kind = row[0]
-            if kind == "s":
-                ky += 10
-            elif kind == "h":
-                surface.blit(font_big.render(row[1], True, (255, 210, 110)), (x + 24, ky)); ky += 28
-            elif kind == "t":
-                surface.blit(font.render(row[1], True, (225, 225, 230)), (x + 24, ky)); ky += 25
+        for it in items:
+            kind = it[0]
+            if kind == "bg":
+                pygame.draw.rect(surface, (35, 50, 45), (x + it[1], y + it[2], it[3], it[4]), border_radius=4)
             else:
-                kt = font.render(row[1], True, (130, 220, 160))
-                bg = pygame.Rect(x + 22, ky - 2, min(key_w, kt.get_width() + 16), kt.get_height() + 4)
-                pygame.draw.rect(surface, (35, 50, 45), bg, border_radius=4)
-                surface.blit(kt, (x + 30, ky))
-                surface.blit(font.render(row[2], True, (225, 225, 230)), (x + 22 + key_w + 12, ky))
-                ky += 26
+                _, dx, dy, text, fnt_big, col = it
+                surface.blit((font_big if fnt_big else font).render(text, True, col), (x + dx, y + dy))
 
         # 底部：页码小圆点 + 按钮
         self.rects = {}

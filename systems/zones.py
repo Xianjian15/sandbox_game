@@ -53,15 +53,41 @@ class ZoneManager:
             return
         if self.cooldown:
             self.cooldown = {k: t for k, t in self.cooldown.items() if t > tick}
-        if not self.tiles["harvest"] and not self.tiles["hunt"]:
+        if not self.tiles["harvest"] and not self.tiles["hunt"] and not g.farms.farms:
             return
         for c in g.colonists:                       # g.colonists 顺序固定
             if not self._ready(c):
+                continue
+            if g.farms.farms and self._try_farm(g, c, tick):
                 continue
             if self.tiles["harvest"] and self._try_harvest(g, c, tick):
                 continue
             if self.tiles["hunt"]:
                 self._try_hunt(g, c, tick)
+
+    def _try_farm(self, g, c, tick):
+        """农田：优先收割熟了的格子，其次给空格播种。已被别人预约 / 够不着（冷却中）的跳过。"""
+        cx, cy = c.current_tile()
+        ripe, empty = [], []
+        for fi, f in enumerate(g.farms.farms):
+            for (tx, ty), d in f.plots.items():
+                if d["reserved_by"] is not None or ("farm", (tx, ty)) in self.cooldown:
+                    continue
+                dist = abs(tx - cx) + abs(ty - cy)
+                if d["planted"]:
+                    if d["growth"] >= 1.0:
+                        ripe.append((dist, tx, ty, fi))
+                elif g.research_mgr.can_plant(f.plant_type):
+                    empty.append((dist, tx, ty, fi))
+        for cands in (ripe, empty):
+            cands.sort()
+            for _, tx, ty, fi in cands[:MAX_TRIES]:
+                f = g.farms.farms[fi]
+                if c.assign_farm(g.world, f, tx, ty):
+                    f.plots[(tx, ty)]["reserved_by"] = c.id
+                    return True
+                self.cooldown[("farm", (tx, ty))] = tick + FAIL_COOLDOWN
+        return False
 
     def _try_harvest(self, g, c, tick):
         cx, cy = c.current_tile()

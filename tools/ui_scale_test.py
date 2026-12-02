@@ -97,8 +97,8 @@ def button_center(g, key):
 
 def u1():
     print("== U1 缩放计算 ==")
-    # 默认偏好 0.85；窗口变大界面不放大，窗口小于 1280×720 才缩小
-    cases = {(1280, 720): (0.85, (1506, 848)), (1920, 1080): (0.85, (2259, 1271)), (3840, 2160): (0.85, (4518, 2542))}
+    # 默认偏好 1.0（不缩放、文字最清晰）；窗口变大界面不放大，窗口小于 1280×720 才缩小
+    cases = {(1280, 720): (1.0, (1280, 720)), (1920, 1080): (1.0, (1920, 1080)), (3840, 2160): (1.0, (3840, 2160))}
     bad = {k: (U.compute_scale(*k), U.logical_size(*k, U.compute_scale(*k))) for k, v in cases.items()
            if (U.compute_scale(*k), U.logical_size(*k, U.compute_scale(*k))) != v}
     check("默认：窗口变大时界面大小不变（按钮不放大）", not bad, bad)
@@ -184,9 +184,9 @@ def u5():
     g = mk(W, H)
     g.mode = "stockpile"
     frame(g, W, H)
-    mouse(g, pygame.MOUSEBUTTONDOWN, to_native((1100, g.ui_h - 30), 1.5), W, H)
+    mouse(g, pygame.MOUSEBUTTONDOWN, to_native((1140, g.ui_h - 30), 1.5), W, H)
     check("按在底部工具栏空白处：不开始框选", g.drag_start is None, g.drag_start)
-    mouse(g, pygame.MOUSEBUTTONUP, to_native((1100, g.ui_h - 30), 1.5), W, H)
+    mouse(g, pygame.MOUSEBUTTONUP, to_native((1140, g.ui_h - 30), 1.5), W, H)
     mouse(g, pygame.MOUSEBUTTONDOWN, (800, 400), W, H)
     check("按在地图上：开始框选", g.drag_start is not None)
     mouse(g, pygame.MOUSEBUTTONUP, (800, 400), W, H)
@@ -327,9 +327,9 @@ def u11():
     for mode in ("build", "research", "farm", "stockpile", "deconstruct", "harvest_area", "hunt_area"):
         g.mode = mode
         draw_ok(f"模式 {mode}")
-    g.mode = "farm"; g.pending_farm_rect = (5, 5, 8, 8)
-    draw_ok("农田作物弹窗")
-    g.pending_farm_rect = None; g.mode = None
+    g.mode = "farm"; g.current_crop = "berry"
+    draw_ok("农业栏（选中作物）")
+    g.current_crop = None; g.mode = None
     g.show_help = True
     draw_ok("帮助面板")
     g.show_help = False

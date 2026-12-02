@@ -1215,19 +1215,25 @@ class Colonist:
             tx, ty = j["tx"], j["ty"]
             if (tx, ty) not in farm.plots: self._release_job(); return
             data = farm.plots[(tx, ty)]
+            from world.farm import CROPS, SOW_WORK, HARVEST_WORK
+            crop = CROPS.get(farm.plant_type)
             if not data["planted"]:
                 self.work_progress += self.work_speed * dt
-                if self.work_progress >= 20.0:
+                if self.work_progress >= SOW_WORK:
                     data["planted"] = True
                     data["growth"] = 0.0
                     self._release_job()
             elif data["growth"] >= 1.0:
                 self.work_progress += self.work_speed * dt
-                if self.work_progress >= 20.0:
-                    items.add("food" if farm.plant_type == "berry" else "wood", 3 if farm.plant_type == "berry" else 5,
-                              tx, ty)
+                if self.work_progress >= HARVEST_WORK:
+                    if crop and items is not None:
+                        items.add(crop["item"], crop["amount"], tx, ty)
+                    if self.ctx.farm_mgr is not None:
+                        self.ctx.farm_mgr.harvested += 1
                     data["planted"], data["growth"] = False, 0.0
                     self._release_job()
+            else:
+                self._release_job()             # 已播种但还没熟：放手，别站着发呆
         elif jt == "deconstruct":
             tx, ty, layer = j["tx"], j["ty"], j["layer"]
             b = buildings.get_building_at(tx, ty)

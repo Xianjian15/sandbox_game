@@ -308,6 +308,38 @@ def sapling(stage):
     return finish(img)
 
 
+def wheat(stage):
+    """小麦：stage 0-2 逐渐长高变绿，stage 3 = 成熟（金黄麦穗）。"""
+    img, p = new(T, T)
+    shadow(img, (7, 24, 25, 30), 0.9, 70)
+    h = (6, 11, 15, 17)[stage]
+    stalk = (96, 170, 70) if stage < 3 else (196, 164, 70)
+    for dx in (-6, -3, 0, 3, 6):
+        top = 27 - h - (2 if dx % 2 == 0 else 0)
+        p.line([(16 + dx * 0.6, 28), (16 + dx, top)], stalk, 1.2)
+        if stage == 3:
+            p.ell(16 + dx - 1.4, top - 4.5, 16 + dx + 1.4, top + 1, fill=(232, 196, 84), outline=(176, 134, 44), width=0.4)
+        elif stage == 2:
+            p.ell(16 + dx - 1.1, top - 3, 16 + dx + 1.1, top + 1, fill=(150, 196, 80))
+    return finish(img)
+
+
+def herb(stage):
+    """草药：叶丛逐渐变大，stage 3 = 成熟（顶部开出白色小花）。"""
+    img, p = new(T, T)
+    shadow(img, (8, 24, 24, 30), 0.9, 70)
+    r = (3, 5, 7, 7.5)[stage]
+    for dx, dy in ((-5, 0), (5, 0), (0, -3), (-2.5, 3), (2.5, 3)):
+        cx, cy = 16 + dx * (0.5 + stage * 0.25), 23 + dy * (0.5 + stage * 0.25) - stage * 1.5
+        p.ell(cx - r * 0.7, cy - r * 0.45, cx + r * 0.7, cy + r * 0.45, fill=(76, 178, 128), outline=(36, 108, 76), width=0.5)
+    p.line([(16, 27), (16, 22 - stage * 2)], (50, 130, 90), 1.2)
+    if stage == 3:
+        for dx, dy in ((-4, -2), (4, -3), (0, -6), (-1, 1), (5, 2)):
+            p.circ(16 + dx, 17 + dy, 1.7, fill=(250, 250, 244), outline=(190, 200, 190), width=0.3)
+            p.circ(16 + dx, 17 + dy, 0.6, fill=(240, 200, 70))
+    return finish(img)
+
+
 def build():
     o = {"animal_rabbit": rabbit(), "animal_deer": deer(), "animal_chicken": chicken(),
          "animal_sheep": sheep(), "animal_fox": fox(), "animal_boar": boar(),
@@ -323,4 +355,8 @@ def build():
     o["plant_berry_ripe"] = gen_terrain.berry(bg=False)
     for s in range(3): o[f"plant_tree_{s}"] = sapling(s)
     o["plant_tree_ripe"] = gen_terrain.tree(0, bg=False)
+    for s_ in range(3): o[f"plant_wheat_{s_}"] = wheat(s_)
+    o["plant_wheat_ripe"] = wheat(3)
+    for s_ in range(3): o[f"plant_medicine_{s_}"] = herb(s_)
+    o["plant_medicine_ripe"] = herb(3)
     return o
